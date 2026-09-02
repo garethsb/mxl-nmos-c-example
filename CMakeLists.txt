@@ -47,6 +47,7 @@ add_library(example_common STATIC
     src/common/domain.cpp
     src/common/flow_def.cpp
     src/common/options.cpp
+    src/common/pattern.cpp
 )
 target_include_directories(example_common
     PUBLIC
@@ -56,8 +57,11 @@ target_include_directories(example_common
 )
 target_link_libraries(example_common PUBLIC project_warnings)
 
+find_package(Threads REQUIRED)
+
 add_executable(mxl-nmos-producer
     src/producer/main.cpp
+    src/producer/producer.cpp
     src/common/app.cpp
 )
 target_link_libraries(mxl-nmos-producer
@@ -65,6 +69,7 @@ target_link_libraries(mxl-nmos-producer
         example_common
         mxl::mxl
         nvnmos::nvnmos
+        Threads::Threads
 )
 
 add_executable(mxl-nmos-consumer
@@ -82,3 +87,23 @@ enable_testing()
 add_executable(test_domain_and_flow_defs tests/test_domain_and_flow_defs.cpp)
 target_link_libraries(test_domain_and_flow_defs PRIVATE example_common)
 add_test(NAME domain_and_flow_defs COMMAND test_domain_and_flow_defs)
+
+add_executable(test_patterns tests/test_patterns.cpp)
+target_link_libraries(test_patterns PRIVATE example_common)
+add_test(NAME patterns COMMAND test_patterns)
+
+add_executable(test_producer_integration tests/test_producer_integration.cpp)
+target_link_libraries(test_producer_integration
+    PRIVATE
+        example_common
+        mxl::mxl
+        nvnmos::nvnmos
+        Threads::Threads
+)
+target_compile_definitions(test_producer_integration
+    PRIVATE
+        PRODUCER_PATH="$<TARGET_FILE:mxl-nmos-producer>"
+)
+add_dependencies(test_producer_integration mxl-nmos-producer)
+add_test(NAME producer_integration COMMAND test_producer_integration)
+set_tests_properties(producer_integration PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)

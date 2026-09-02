@@ -6,7 +6,8 @@
 
 namespace mxl_nmos_example
 {
-int run_example_app(char const* program, char const* node_name, bool producer, int argc, char** argv);
+int print_versions(char const* node_name);
+int run_consumer_stub(int argc, char** argv);
 }
 
 #endif

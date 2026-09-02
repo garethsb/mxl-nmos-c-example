@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "json.hpp"
+#include "pattern.hpp"
 #include "uuid.hpp"
 
 namespace mxl_nmos_example
@@ -59,16 +60,16 @@ picojson::object video_body(char const* name, char const* group_hint, DomainIden
     object["tags"] = picojson::value{tags(name, group_hint, domain)};
     object["format"] = picojson::value{std::string{"urn:x-nmos:format:video"}};
     object["media_type"] = picojson::value{std::string{"video/v210"}};
-    object["grain_rate"] = rational(25, 1);
-    object["frame_width"] = picojson::value{std::int64_t{1920}};
-    object["frame_height"] = picojson::value{std::int64_t{1080}};
+    object["grain_rate"] = rational(kGrainRateNumerator, kGrainRateDenominator);
+    object["frame_width"] = picojson::value{std::int64_t{kVideoWidth}};
+    object["frame_height"] = picojson::value{std::int64_t{kVideoHeight}};
     object["interlace_mode"] = picojson::value{std::string{"progressive"}};
     object["colorspace"] = picojson::value{std::string{"BT709"}};
     object["transfer_characteristic"] = picojson::value{std::string{"SDR"}};
     picojson::array components;
-    components.push_back(component("Y", 1920, 1080));
-    components.push_back(component("Cb", 960, 1080));
-    components.push_back(component("Cr", 960, 1080));
+    components.push_back(component("Y", kVideoWidth, kVideoHeight));
+    components.push_back(component("Cb", kVideoWidth / 2, kVideoHeight));
+    components.push_back(component("Cr", kVideoWidth / 2, kVideoHeight));
     object["components"] = picojson::value{std::move(components)};
     return object;
 }
@@ -81,8 +82,8 @@ picojson::object audio_body(char const* name, char const* group_hint, DomainIden
     object["tags"] = picojson::value{tags(name, group_hint, domain)};
     object["format"] = picojson::value{std::string{"urn:x-nmos:format:audio"}};
     object["media_type"] = picojson::value{std::string{"audio/float32"}};
-    object["sample_rate"] = rational(48000, 1);
-    object["channel_count"] = picojson::value{std::int64_t{2}};
+    object["sample_rate"] = rational(kAudioSampleRate, 1);
+    object["channel_count"] = picojson::value{std::int64_t{kAudioChannels}};
     object["bit_depth"] = picojson::value{std::int64_t{32}};
     return object;
 }

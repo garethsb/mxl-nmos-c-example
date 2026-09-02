@@ -11,12 +11,9 @@
 #include <nvnmos.h>
 
 #include "domain.hpp"
-#include "flow_def.hpp"
 #include "options.hpp"
 
 namespace mxl_nmos_example
-{
-namespace
 {
 int print_versions(char const* node_name)
 {
@@ -37,22 +34,21 @@ int print_versions(char const* node_name)
     std::cout << "MXL " << version.full << ", NvNmos node ID " << node_id << '\n';
     return EXIT_SUCCESS;
 }
-}
 
-int run_example_app(char const* program, char const* node_name, bool producer, int argc, char** argv)
+int run_consumer_stub(int argc, char** argv)
 {
     Options options;
     std::string error;
     switch (parse_options(argc, argv, options, error))
     {
         case ParseResult::help:
-            print_usage(program);
+            print_usage(argv[0]);
             return EXIT_SUCCESS;
         case ParseResult::version:
-            return print_versions(node_name);
+            return print_versions("mxl-nmos-consumer");
         case ParseResult::error:
             std::cerr << error << '\n';
-            print_usage(program);
+            print_usage(argv[0]);
             return EXIT_FAILURE;
         case ParseResult::ok:
             break;
@@ -66,11 +62,10 @@ int run_example_app(char const* program, char const* node_name, bool producer, i
         return EXIT_FAILURE;
     }
 
-    if (print_versions(node_name) != EXIT_SUCCESS)
+    if (print_versions("mxl-nmos-consumer") != EXIT_SUCCESS)
     {
         return EXIT_FAILURE;
     }
-
     if (identity.id)
     {
         std::cout << "MXL domain id " << *identity.id << '\n';
@@ -79,17 +74,7 @@ int run_example_app(char const* program, char const* node_name, bool producer, i
     {
         std::cout << "MXL domain id is application-resolved (IS-05 mxl_domain_id null)\n";
     }
-
-    if (producer)
-    {
-        std::cout << "video sender flow id " << kVideoFlowId << '\n';
-        std::cout << "audio sender flow id " << kAudioFlowId << '\n';
-    }
-    else
-    {
-        std::cout << "receiver flow ids are supplied by IS-05\n";
-    }
-
+    std::cout << "receiver flow ids are supplied by IS-05\n";
     return EXIT_SUCCESS;
 }
 }

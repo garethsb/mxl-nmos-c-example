@@ -15,6 +15,8 @@ struct Options
     bool version = false;
     std::string domain_path;
     std::optional<std::string> domain_id;
+    unsigned int http_port = 3210;
+    std::string host_address = "127.0.0.1";
 };
 
 enum class ParseResult

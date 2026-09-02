@@ -3,6 +3,7 @@
 
 #include "options.hpp"
 
+#include <cstdlib>
 #include <iostream>
 #include <string_view>
 
@@ -13,7 +14,8 @@ namespace mxl_nmos_example
 void print_usage(char const* program)
 {
     std::cout << "Usage: " << program
-              << " --domain PATH [--domain-id UUID] [--help] [--version]\n";
+              << " --domain PATH [--domain-id UUID] [--http-port N] [--host-address IP]"
+              << " [--help] [--version]\n";
 }
 
 ParseResult parse_options(int argc, char** argv, Options& options, std::string& error)
@@ -64,6 +66,33 @@ ParseResult parse_options(int argc, char** argv, Options& options, std::string& 
                 return ParseResult::error;
             }
             options.domain_id = std::string{value};
+            continue;
+        }
+        if (arg == "--http-port")
+        {
+            char const* value = need_value("--http-port");
+            if (value == nullptr)
+            {
+                return ParseResult::error;
+            }
+            char* end = nullptr;
+            unsigned long const port = std::strtoul(value, &end, 10);
+            if (end == value || *end != '\0' || port == 0 || port > 65535)
+            {
+                error = "invalid --http-port";
+                return ParseResult::error;
+            }
+            options.http_port = static_cast<unsigned int>(port);
+            continue;
+        }
+        if (arg == "--host-address")
+        {
+            char const* value = need_value("--host-address");
+            if (value == nullptr)
+            {
+                return ParseResult::error;
+            }
+            options.host_address = value;
             continue;
         }
 

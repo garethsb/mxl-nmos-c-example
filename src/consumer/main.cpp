@@ -5,5 +5,5 @@
 
 int main(int argc, char* argv[])
 {
-    return mxl_nmos_example::run_example_app(argv[0], "mxl-nmos-consumer", false, argc, argv);
+    return mxl_nmos_example::run_consumer_stub(argc, argv);
 }

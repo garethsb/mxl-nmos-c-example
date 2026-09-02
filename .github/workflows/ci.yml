@@ -90,7 +90,9 @@ jobs:
         run: cmake --build build --parallel
 
       - name: Unit tests
-        run: ctest --test-dir build --output-on-failure
+        run: |
+          export LD_LIBRARY_PATH="$PWD/.prefix/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+          ctest --test-dir build --output-on-failure
 
       - name: Run applications
         run: |

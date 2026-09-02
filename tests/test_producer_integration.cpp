@@ -1,0 +1,372 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+#include <chrono>
+#include <cstdint>
+#include <csignal>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <mxl/flow.h>
+#include <mxl/mxl.h>
+#include <mxl/time.h>
+#include <nvnmos.h>
+
+#include "common/flow_def.hpp"
+#include "common/pattern.hpp"
+
+#ifndef PRODUCER_PATH
+#define PRODUCER_PATH ""
+#endif
+
+namespace
+{
+namespace fs = std::filesystem;
+
+int failures = 0;
+
+void expect(bool condition, char const* expression)
+{
+    if (!condition)
+    {
+        std::cerr << "FAIL: " << expression << '\n';
+        ++failures;
+    }
+}
+
+#define EXPECT(condition) expect(static_cast<bool>(condition), #condition)
+
+bool http_exchange(
+    char const* host,
+    unsigned int port,
+    std::string const& request,
+    int& status,
+    std::string& body)
+{
+    int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0)
+    {
+        return false;
+    }
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<std::uint16_t>(port));
+    if (inet_pton(AF_INET, host, &addr.sin_addr) != 1)
+    {
+        ::close(fd);
+        return false;
+    }
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0)
+    {
+        ::close(fd);
+        return false;
+    }
+    std::size_t sent = 0;
+    while (sent < request.size())
+    {
+        ssize_t const n = ::send(fd, request.data() + sent, request.size() - sent, 0);
+        if (n <= 0)
+        {
+            ::close(fd);
+            return false;
+        }
+        sent += static_cast<std::size_t>(n);
+    }
+    std::string response;
+    char buffer[4096];
+    for (;;)
+    {
+        ssize_t const n = ::recv(fd, buffer, sizeof buffer, 0);
+        if (n < 0)
+        {
+            ::close(fd);
+            return false;
+        }
+        if (n == 0)
+        {
+            break;
+        }
+        response.append(buffer, static_cast<std::size_t>(n));
+    }
+    ::close(fd);
+
+    auto const header_end = response.find("\r\n\r\n");
+    if (header_end == std::string::npos)
+    {
+        return false;
+    }
+    std::istringstream line(response.substr(0, response.find("\r\n")));
+    std::string http;
+    line >> http >> status;
+    body = response.substr(header_end + 4);
+    return status != 0;
+}
+
+bool http_get(char const* host, unsigned int port, char const* path, int& status, std::string& body)
+{
+    std::ostringstream request;
+    request << "GET " << path << " HTTP/1.1\r\nHost: " << host << ':' << port
+            << "\r\nConnection: close\r\n\r\n";
+    return http_exchange(host, port, request.str(), status, body);
+}
+
+bool http_patch(
+    char const* host,
+    unsigned int port,
+    std::string const& path,
+    std::string const& json,
+    int& status,
+    std::string& body)
+{
+    std::ostringstream request;
+    request << "PATCH " << path << " HTTP/1.1\r\nHost: " << host << ':' << port
+            << "\r\nContent-Type: application/json\r\nContent-Length: " << json.size()
+            << "\r\nConnection: close\r\n\r\n"
+            << json;
+    return http_exchange(host, port, request.str(), status, body);
+}
+
+class ChildProcess
+{
+public:
+    explicit ChildProcess(pid_t pid) : pid_(pid) {}
+    ChildProcess(ChildProcess const&) = delete;
+    ChildProcess& operator=(ChildProcess const&) = delete;
+
+    ~ChildProcess()
+    {
+        if (pid_ > 0)
+        {
+            kill(pid_, SIGINT);
+            waitpid(pid_, nullptr, 0);
+        }
+    }
+
+    int interrupt_and_wait()
+    {
+        if (pid_ <= 0)
+        {
+            return -1;
+        }
+        kill(pid_, SIGINT);
+        int status = 0;
+        waitpid(pid_, &status, 0);
+        pid_ = -1;
+        if (WIFEXITED(status))
+        {
+            return WEXITSTATUS(status);
+        }
+        return -1;
+    }
+
+private:
+    pid_t pid_ = -1;
+};
+
+pid_t start_producer(char const* domain, unsigned int port)
+{
+    pid_t const pid = fork();
+    if (pid == 0)
+    {
+        std::string port_text = std::to_string(port);
+        char* args[] = {
+            const_cast<char*>(PRODUCER_PATH),
+            const_cast<char*>("--domain"),
+            const_cast<char*>(domain),
+            const_cast<char*>("--http-port"),
+            const_cast<char*>(port_text.c_str()),
+            const_cast<char*>("--host-address"),
+            const_cast<char*>("127.0.0.1"),
+            nullptr};
+        execv(PRODUCER_PATH, args);
+        _exit(127);
+    }
+    return pid;
+}
+}
+
+int main()
+{
+    bool tmpfs = false;
+    if (mxlIsTmpFs("/dev/shm", &tmpfs) != MXL_STATUS_OK || !tmpfs)
+    {
+        std::cout << "skipping producer integration: /dev/shm is not tmpfs\n";
+        return 77;
+    }
+    if (std::strlen(PRODUCER_PATH) == 0)
+    {
+        std::cerr << "PRODUCER_PATH is not set\n";
+        return EXIT_FAILURE;
+    }
+
+    auto const domain_path = fs::path{"/dev/shm"} / ("mxl-nmos-c-example-itest-" + std::to_string(getpid()));
+    std::error_code ec;
+    fs::remove_all(domain_path, ec);
+    fs::create_directories(domain_path);
+
+    unsigned int const port = 13210;
+    pid_t const pid = start_producer(domain_path.string().c_str(), port);
+    if (pid <= 0)
+    {
+        std::cerr << "fork failed\n";
+        fs::remove_all(domain_path, ec);
+        return EXIT_FAILURE;
+    }
+    ChildProcess child{pid};
+
+    int status = 0;
+    std::string body;
+    bool ready = false;
+    for (int i = 0; i < 100; ++i)
+    {
+        if (http_get("127.0.0.1", port, "/x-nmos/node/v1.3/self/", status, body) && status == 200)
+        {
+            ready = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    EXPECT(ready);
+    EXPECT(body.find("mxl-nmos-producer") != std::string::npos);
+
+    auto instance = mxlCreateInstance(domain_path.string().c_str(), "{}");
+    EXPECT(instance != nullptr);
+    mxlFlowReader reader{};
+    if (instance != nullptr)
+    {
+        EXPECT(mxlCreateFlowReader(instance, mxl_nmos_example::kVideoFlowId, "{}", &reader) == MXL_STATUS_OK);
+    }
+
+    std::uint64_t first = 0;
+    bool saw_head = false;
+    for (int i = 0; i < 100; ++i)
+    {
+        mxlFlowRuntimeInfo runtime{};
+        if (instance != nullptr && mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK &&
+            runtime.headIndex != 0)
+        {
+            first = runtime.headIndex;
+            saw_head = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    EXPECT(saw_head);
+
+    int grains = 0;
+    if (saw_head)
+    {
+        for (int i = 0; i < 10; ++i)
+        {
+            mxlGrainInfo grain{};
+            std::uint8_t* payload = nullptr;
+            if (mxlFlowReaderGetGrain(reader, first + static_cast<std::uint64_t>(i), 2'000'000'000, &grain, &payload) ==
+                MXL_STATUS_OK)
+            {
+                ++grains;
+                EXPECT(payload != nullptr);
+                EXPECT(grain.grainSize == mxl_nmos_example::v210_frame_size(
+                                              mxl_nmos_example::kVideoWidth, mxl_nmos_example::kVideoHeight));
+            }
+        }
+    }
+    EXPECT(grains >= 10);
+
+    std::string seed = std::string{"mxl-nmos-producer:"} + std::to_string(port);
+    char sender_id[NVNMOS_ID_LEN]{};
+    EXPECT(nmos_make_sender_id(seed.c_str(), mxl_nmos_example::kVideoSenderName, sender_id, sizeof sender_id));
+    std::string staged = std::string{"/x-nmos/connection/v1.2/single/senders/"} + sender_id + "/staged";
+    std::string disable = R"({"master_enable":false,"activation":{"mode":"activate_immediate"}})";
+    std::string enable = R"({"master_enable":true,"activation":{"mode":"activate_immediate"}})";
+
+    int patch_status = 0;
+    std::string patch_body;
+    EXPECT(http_patch("127.0.0.1", port, staged, disable, patch_status, patch_body));
+    EXPECT(patch_status == 200 || patch_status == 202);
+
+    bool inactive = false;
+    std::uint64_t frozen = first;
+    if (instance != nullptr)
+    {
+        mxlFlowRuntimeInfo before{};
+        if (mxlFlowReaderGetRuntimeInfo(reader, &before) == MXL_STATUS_OK)
+        {
+            frozen = before.headIndex;
+        }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    if (instance != nullptr)
+    {
+        mxlFlowRuntimeInfo after{};
+        if (mxlFlowReaderGetRuntimeInfo(reader, &after) == MXL_STATUS_OK)
+        {
+            inactive = after.headIndex <= frozen + 2;
+        }
+    }
+    EXPECT(inactive);
+
+    EXPECT(http_patch("127.0.0.1", port, staged, enable, patch_status, patch_body));
+    EXPECT(patch_status == 200 || patch_status == 202);
+
+    if (instance != nullptr)
+    {
+        mxlReleaseFlowReader(instance, reader);
+        reader = {};
+        bool reopened = false;
+        for (int i = 0; i < 50; ++i)
+        {
+            if (mxlCreateFlowReader(instance, mxl_nmos_example::kVideoFlowId, "{}", &reader) == MXL_STATUS_OK)
+            {
+                reopened = true;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+        EXPECT(reopened);
+    }
+
+    bool advanced = false;
+    for (int i = 0; i < 50; ++i)
+    {
+        mxlFlowRuntimeInfo runtime{};
+        if (instance != nullptr && mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK &&
+            runtime.headIndex > first)
+        {
+            advanced = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    EXPECT(advanced);
+
+    if (instance != nullptr)
+    {
+        mxlReleaseFlowReader(instance, reader);
+        mxlDestroyInstance(instance);
+    }
+
+    int const exit_code = child.interrupt_and_wait();
+    EXPECT(exit_code == 0);
+
+    fs::remove_all(domain_path, ec);
+
+    if (failures != 0)
+    {
+        std::cerr << failures << " assertion(s) failed\n";
+        return EXIT_FAILURE;
+    }
+    std::cout << "producer integration tests passed\n";
+    return EXIT_SUCCESS;
+}
