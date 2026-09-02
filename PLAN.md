@@ -36,8 +36,9 @@ applications use an application-resolved domain and advertise a null
 
 - C++17 application code using only the public C APIs from MXL and NvNmos.
 - No GStreamer, `nvnmosd`, IS-08, RTP, display, or processor Node.
-- Prefer dependencies already used by MXL when a non-standard dependency is
-  genuinely needed. Keep threading and logging in the standard library.
+- Keep threading and logging in the standard library. Extra libraries are
+  allowed when needed; matching a dependency MXL or NvNmos uses internally is preferable but not
+  required.
 - Do not copy either dependency's internal implementation.
 - Pin compatible dependency revisions; do not build moving default branches.
 - Keep the first-run path short enough to follow from the README alone.
@@ -76,9 +77,10 @@ Review:
 
 ## Stage 2: Domain identity and flow definitions
 
-Add shared command-line parsing and JSON handling. Reuse the lightweight JSON
-dependency already selected by MXL if a parser is required. Generate
-configuring transport files for:
+Add shared command-line parsing and JSON handling. Command-line parsing is
+hand-written, like the NvNmos example. JSON uses a vendored picojson header.
+
+Generate transport files for:
 
 - a fixed-identity v210 video Sender;
 - a fixed-identity float32 audio Sender;
@@ -92,19 +94,32 @@ Review:
 
 - unit tests cover no file, valid file, malformed file, missing `id`, invalid
   UUID, and explicit/file mismatch;
-- generated transport files are accepted by NvNmos and MXL parsers;
+- generated transport files include the fields and NvNmos tags both parsers
+  require (checked without constructing an MXL instance or NMOS Node);
 - no-file transport files produce null `mxl_domain_id`;
 - file-backed transport files advertise exactly the file's UUID;
 - these tests run in CI without `/dev/shm`.
 
 ## Stage 3: Producer Node and media
 
-Host one NvNmos Node with video and audio Senders. Auto-activate both after
-adding them. Activation callbacks start or stop non-blocking MXL worker threads.
+Host one NvNmos Node with video and audio Senders. After add, auto-activate
+both so the MXL flows exist before a controller connects. After that, IS-05
+disable and re-enable must work at will on each Sender.
+
+Senders start inactive as IS-05 requires. One apply-state function starts or
+stops the non-blocking MXL worker for a Sender. The initial auto-activate
+starts the worker and then calls `nmos_connection_activate` so the Node and
+Connection APIs show `master_enable` true; that call does not fire the
+activation callback, which avoids starting the worker twice. Later controller
+patches do fire the callback, and that path uses the same apply-state function
+to stop or restart the writer.
+
 Generate:
 
-- 1920x1080 progressive 25 fps v210 colour bars with visible movement;
-- stereo 48 kHz float32 audio with a 1 kHz sine tone.
+- 1920x1080 progressive 25 fps v210 colour bars with visible movement, written
+  as discrete grains;
+- stereo 48 kHz float32 audio with a 1 kHz sine tone, written as continuous
+  sample batches whose index denotes the end of the batch.
 
 Use MXL timing and index APIs. `master_enable=false` stops and releases the
 writer. Re-enabling recreates it cleanly.
@@ -123,14 +138,18 @@ Review:
 
 Host a second NvNmos Node with constrained video and audio Receivers. It waits
 for controller-originated IS-05 activation. Activation callbacks create reader
-workers; deactivation stops and releases them. Report increasing video grain
-indices, audio sample progress, timeouts, and errors at a restrained rate.
+workers; a null transport file stops and releases them. That null also covers a
+controller enabling a Receiver without supplying a flow identity, so the
+consumer treats it as a deactivation rather than an error. Report increasing
+video grain indices, audio sample progress, timeouts, and errors at a
+restrained rate.
 
 Review:
 
 - connecting to the producer starts both readers;
 - counters increase and payload checks are non-zero;
 - disabling either Receiver stops only that worker;
+- enabling a Receiver without a flow identity stops that worker without error;
 - re-enabling resumes it without restarting the process;
 - repeated disable/re-enable cycles do not leak or crash;
 - both processes terminate cleanly under SIGINT;

@@ -43,18 +43,42 @@ elseif(MSVC)
     endif()
 endif()
 
-add_executable(mxl-nmos-producer src/producer/main.cpp)
+add_library(example_common STATIC
+    src/common/domain.cpp
+    src/common/flow_def.cpp
+    src/common/options.cpp
+)
+target_include_directories(example_common
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+    SYSTEM PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/vendor/picojson
+)
+target_link_libraries(example_common PUBLIC project_warnings)
+
+add_executable(mxl-nmos-producer
+    src/producer/main.cpp
+    src/common/app.cpp
+)
 target_link_libraries(mxl-nmos-producer
     PRIVATE
-        project_warnings
+        example_common
         mxl::mxl
         nvnmos::nvnmos
 )
 
-add_executable(mxl-nmos-consumer src/consumer/main.cpp)
+add_executable(mxl-nmos-consumer
+    src/consumer/main.cpp
+    src/common/app.cpp
+)
 target_link_libraries(mxl-nmos-consumer
     PRIVATE
-        project_warnings
+        example_common
         mxl::mxl
         nvnmos::nvnmos
 )
+
+enable_testing()
+add_executable(test_domain_and_flow_defs tests/test_domain_and_flow_defs.cpp)
+target_link_libraries(test_domain_and_flow_defs PRIVATE example_common)
+add_test(NAME domain_and_flow_defs COMMAND test_domain_and_flow_defs)
