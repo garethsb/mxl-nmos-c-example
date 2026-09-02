@@ -23,6 +23,10 @@ The repository will provide:
 - CI for licensing, prerequisites, bootstrap, build, unit tests, and the
   end-to-end run where the GitHub runner permits it.
 
+Licensing follows the REUSE Specification and is checked with
+`fsfe/reuse-action`, as both upstream projects do. Vendored text such as the
+Apache-2.0 licence is copied byte-for-byte, never retyped.
+
 Both applications take an MXL domain path. If `domain_def.json` exists there,
 its `id` is advertised as the MXL Domain UUID. If it does not exist, the
 applications use an application-resolved domain and advertise a null
@@ -59,15 +63,15 @@ Introduce dependency handling before application implementation:
   pinned revisions, and installs both into `.prefix`;
 - local pre-built or installed dependencies can bypass bootstrap;
 - producer and consumer stubs link both libraries and report versions/help;
-- GitHub Actions starts with SPDX/license checks and a build job using the same
-  bootstrap entry point as developers.
+- GitHub Actions starts with a REUSE compliance check, a shell script check,
+  and a build job using the same bootstrap entry point as developers.
 
 Review:
 
 - configure and build work against local installed prefixes;
 - both executables start without accessing `/dev/shm`;
 - dynamic dependencies resolve;
-- CI workflow syntax is valid and local license checks pass;
+- CI workflow syntax is valid, `reuse lint` passes, and `shellcheck` passes;
 - a missing dependency fails with an actionable message.
 
 ## Stage 2: Domain identity and flow definitions
@@ -157,8 +161,8 @@ Review:
 
 Exercise the true first-run path from an empty `.prefix`. CI must include:
 
-- SPDX/license validation;
-- formatting and static checks;
+- REUSE compliance validation;
+- shell script checks;
 - dependency bootstrap and cache;
 - release build with warnings treated as errors for this repository;
 - unit tests;

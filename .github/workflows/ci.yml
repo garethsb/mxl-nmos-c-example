@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  license-check:
+    name: Licences
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: REUSE Compliance Check
+        uses: fsfe/reuse-action@v6
+
+  shell-check:
+    name: Shell scripts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check shell scripts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck
+          shellcheck scripts/*.sh
+
+  build:
+    name: Bootstrap, build and run
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Read pinned dependency revisions
+        id: pins
+        run: |
+          . ./scripts/dependency-versions.sh
+          echo "mxl=${MXL_REF}" >> "$GITHUB_OUTPUT"
+          echo "nvnmos=${NVNMOS_REF}" >> "$GITHUB_OUTPUT"
+
+      - name: Install prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl ninja-build pkg-config tar unzip zip
+          pip install 'cmake~=3.24' 'conan~=2.2'
+
+      - name: Cache dependency prefix
+        id: prefix-cache
+        uses: actions/cache@v4
+        with:
+          path: .prefix
+          key: prefix-${{ runner.os }}-mxl-${{ steps.pins.outputs.mxl }}-nvnmos-${{ steps.pins.outputs.nvnmos }}
+
+      - name: Cache Conan packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.conan2
+          key: conan-${{ runner.os }}-${{ steps.pins.outputs.nvnmos }}
+
+      - name: Cache vcpkg archives
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ steps.pins.outputs.mxl }}
+
+      # Same entry point developers use, so a CI failure reproduces locally.
+      - name: Bootstrap dependencies
+        run: ./scripts/bootstrap.sh
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_PREFIX_PATH="$PWD/.prefix" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMXL_NMOS_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run applications
+        run: |
+          export LD_LIBRARY_PATH="$PWD/.prefix/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+          ./build/mxl-nmos-producer --version
+          ./build/mxl-nmos-consumer --version
