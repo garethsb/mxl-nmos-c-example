@@ -28,6 +28,9 @@ std::string audio_sender_flow_def(DomainIdentity const& domain);
 std::string video_receiver_flow_def(DomainIdentity const& domain);
 std::string audio_receiver_flow_def(DomainIdentity const& domain);
 
+// Top-level flow id from an MXL transport file, if present and a UUID.
+std::optional<std::string> flow_id_from_transport_file(std::string const& json);
+
 // JSON tag value advertised as urn:x-nvnmos:tag:mxl-domain-id.
 std::string mxl_domain_id_tag(DomainIdentity const& domain);
 

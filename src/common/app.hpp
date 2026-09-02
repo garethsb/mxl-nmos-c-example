@@ -7,7 +7,6 @@
 namespace mxl_nmos_example
 {
 int print_versions(char const* node_name);
-int run_consumer_stub(int argc, char** argv);
 }
 
 #endif

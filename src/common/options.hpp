@@ -16,6 +16,7 @@ struct Options
     std::string domain_path;
     std::optional<std::string> domain_id;
     unsigned int http_port = 3210;
+    bool http_port_set = false;
     std::string host_address = "127.0.0.1";
 };
 

@@ -4,6 +4,7 @@
 #include "flow_def.hpp"
 
 #include <cstdint>
+#include <optional>
 
 #include "json.hpp"
 #include "pattern.hpp"
@@ -160,6 +161,27 @@ std::string video_receiver_flow_def(DomainIdentity const& domain)
 std::string audio_receiver_flow_def(DomainIdentity const& domain)
 {
     return serialize(audio_body(kAudioReceiverName, kGroupHintAudio, domain));
+}
+
+std::optional<std::string> flow_id_from_transport_file(std::string const& json)
+{
+    picojson::value document;
+    if (!picojson::parse(document, json).empty() || !document.is<picojson::object>())
+    {
+        return std::nullopt;
+    }
+    auto const& object = document.get<picojson::object>();
+    auto const it = object.find("id");
+    if (it == object.end() || !it->second.is<std::string>())
+    {
+        return std::nullopt;
+    }
+    std::string const id = it->second.get<std::string>();
+    if (!is_uuid(id))
+    {
+        return std::nullopt;
+    }
+    return id;
 }
 
 bool transport_file_is_usable(std::string const& json, bool sender, bool video, std::string& error)

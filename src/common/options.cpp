@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <string>
 #include <string_view>
 
 #include "uuid.hpp"
@@ -83,6 +84,7 @@ ParseResult parse_options(int argc, char** argv, Options& options, std::string& 
                 return ParseResult::error;
             }
             options.http_port = static_cast<unsigned int>(port);
+            options.http_port_set = true;
             continue;
         }
         if (arg == "--host-address")

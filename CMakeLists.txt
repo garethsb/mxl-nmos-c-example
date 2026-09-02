@@ -74,6 +74,7 @@ target_link_libraries(mxl-nmos-producer
 
 add_executable(mxl-nmos-consumer
     src/consumer/main.cpp
+    src/consumer/consumer.cpp
     src/common/app.cpp
 )
 target_link_libraries(mxl-nmos-consumer
@@ -81,6 +82,7 @@ target_link_libraries(mxl-nmos-consumer
         example_common
         mxl::mxl
         nvnmos::nvnmos
+        Threads::Threads
 )
 
 enable_testing()
@@ -107,3 +109,20 @@ target_compile_definitions(test_producer_integration
 add_dependencies(test_producer_integration mxl-nmos-producer)
 add_test(NAME producer_integration COMMAND test_producer_integration)
 set_tests_properties(producer_integration PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+
+add_executable(test_consumer_integration tests/test_consumer_integration.cpp)
+target_link_libraries(test_consumer_integration
+    PRIVATE
+        example_common
+        mxl::mxl
+        nvnmos::nvnmos
+        Threads::Threads
+)
+target_compile_definitions(test_consumer_integration
+    PRIVATE
+        PRODUCER_PATH="$<TARGET_FILE:mxl-nmos-producer>"
+        CONSUMER_PATH="$<TARGET_FILE:mxl-nmos-consumer>"
+)
+add_dependencies(test_consumer_integration mxl-nmos-producer mxl-nmos-consumer)
+add_test(NAME consumer_integration COMMAND test_consumer_integration)
+set_tests_properties(consumer_integration PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 90)

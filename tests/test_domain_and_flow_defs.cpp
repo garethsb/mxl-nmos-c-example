@@ -203,6 +203,9 @@ void test_transport_files()
     picojson::value rx_doc;
     EXPECT(picojson::parse(rx_doc, video_rx).empty());
     EXPECT(rx_doc.get<picojson::object>().count("id") == 0);
+    auto const parsed_id = mxl_nmos_example::flow_id_from_transport_file(video_null);
+    EXPECT(parsed_id.has_value() && *parsed_id == mxl_nmos_example::kVideoFlowId);
+    EXPECT(!mxl_nmos_example::flow_id_from_transport_file(video_rx).has_value());
 }
 
 void test_options()
