@@ -258,6 +258,8 @@ bool handle_connection_activated(
         return false;
     }
     apply_sender_state(session, *worker, transport_file != nullptr);
+    std::cout << worker->name << (transport_file != nullptr ? " sender enabled" : " sender disabled") << '\n';
+    std::cout.flush();
     return true;
 }
 }

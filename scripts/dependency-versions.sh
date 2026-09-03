@@ -15,3 +15,7 @@ NVNMOS_REPOSITORY="${NVNMOS_REPOSITORY:-https://github.com/NVIDIA/nvnmos}"
 NVNMOS_REF="${NVNMOS_REF:-d4cf425005a6b046b104c72a7324ca2fce066e43}"
 
 VCPKG_REPOSITORY="${VCPKG_REPOSITORY:-https://github.com/microsoft/vcpkg}"
+
+# Ubuntu 24.04 packages used by README and .github/workflows/ci.yml:
+#   apt: build-essential curl ninja-build pkg-config python3 tar unzip zip
+#   pip: cmake~=3.24 conan~=2.2

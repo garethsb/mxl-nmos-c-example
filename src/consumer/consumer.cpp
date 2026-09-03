@@ -136,116 +136,163 @@ void maybe_log(std::chrono::steady_clock::time_point& last, char const* line)
     std::cout.flush();
 }
 
-void video_loop(ConsumerSession* session, ReceiverWorker* worker, std::string flow_id)
+bool flow_reader_gone(mxlStatus status)
 {
-    mxlFlowReader reader{};
+    return status == MXL_ERR_FLOW_INVALID || status == MXL_ERR_INVALID_FLOW_READER ||
+           status == MXL_ERR_FLOW_NOT_FOUND;
+}
+
+bool open_flow_reader(ConsumerSession* session, ReceiverWorker* worker, std::string const& flow_id, mxlFlowReader* reader)
+{
     while (!worker->stop.load())
     {
-        if (mxlCreateFlowReader(session->instance, flow_id.c_str(), "{}", &reader) == MXL_STATUS_OK)
+        if (mxlCreateFlowReader(session->instance, flow_id.c_str(), "{}", reader) == MXL_STATUS_OK)
         {
-            break;
+            return true;
         }
         mxlSleepForNs(50'000'000);
     }
-    if (worker->stop.load())
-    {
-        return;
-    }
+    return false;
+}
 
+void video_loop(ConsumerSession* session, ReceiverWorker* worker, std::string flow_id)
+{
     std::uint64_t grains = 0;
+    std::optional<std::uint64_t> last_index;
     std::chrono::steady_clock::time_point last_status{};
     std::chrono::steady_clock::time_point last_timeout{};
     while (!worker->stop.load())
     {
-        mxlFlowRuntimeInfo runtime{};
-        if (mxlFlowReaderGetRuntimeInfo(reader, &runtime) != MXL_STATUS_OK || runtime.headIndex == 0)
+        mxlFlowReader reader{};
+        if (!open_flow_reader(session, worker, flow_id, &reader))
         {
-            mxlSleepForNs(20'000'000);
-            continue;
+            return;
         }
-        mxlGrainInfo grain{};
-        std::uint8_t* payload = nullptr;
-        mxlStatus const status =
-            mxlFlowReaderGetGrain(reader, runtime.headIndex, 500'000'000, &grain, &payload);
-        if (status == MXL_ERR_TIMEOUT)
+        while (!worker->stop.load())
         {
-            maybe_log(last_timeout, "video timeout waiting for grain");
-            continue;
+            mxlFlowRuntimeInfo runtime{};
+            mxlStatus status = mxlFlowReaderGetRuntimeInfo(reader, &runtime);
+            if (flow_reader_gone(status))
+            {
+                break;
+            }
+            if (status != MXL_STATUS_OK || runtime.headIndex == 0)
+            {
+                mxlSleepForNs(20'000'000);
+                continue;
+            }
+            if (last_index && runtime.headIndex == *last_index)
+            {
+                bool active = false;
+                if (mxlIsFlowActive(session->instance, flow_id.c_str(), &active) != MXL_STATUS_OK || !active)
+                {
+                    break;
+                }
+                mxlSleepForNs(20'000'000);
+                continue;
+            }
+            mxlGrainInfo grain{};
+            std::uint8_t* payload = nullptr;
+            status = mxlFlowReaderGetGrain(reader, runtime.headIndex, 500'000'000, &grain, &payload);
+            if (flow_reader_gone(status))
+            {
+                break;
+            }
+            if (status == MXL_ERR_TIMEOUT)
+            {
+                maybe_log(last_timeout, "video timeout waiting for grain");
+                continue;
+            }
+            if (status != MXL_STATUS_OK)
+            {
+                maybe_log(last_timeout, "video reader error");
+                mxlSleepForNs(50'000'000);
+                continue;
+            }
+            last_index = runtime.headIndex;
+            ++grains;
+            bool const nonzero = payload_nonzero(payload, grain.grainSize);
+            if (grains == 1 || grains % 25 == 0)
+            {
+                std::cout << "video grains=" << grains << " last_index=" << grain.index
+                          << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
+                std::cout.flush();
+                last_status = std::chrono::steady_clock::now();
+            }
+            else
+            {
+                (void)last_status;
+            }
         }
-        if (status != MXL_STATUS_OK)
-        {
-            maybe_log(last_timeout, "video reader error");
-            mxlSleepForNs(50'000'000);
-            continue;
-        }
-        ++grains;
-        bool const nonzero = payload_nonzero(payload, grain.grainSize);
-        if (grains == 1 || grains % 25 == 0)
-        {
-            std::cout << "video grains=" << grains << " last_index=" << grain.index
-                      << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
-            std::cout.flush();
-            last_status = std::chrono::steady_clock::now();
-        }
-        else
-        {
-            (void)last_status;
-        }
+        mxlReleaseFlowReader(session->instance, reader);
     }
-    mxlReleaseFlowReader(session->instance, reader);
 }
 
 void audio_loop(ConsumerSession* session, ReceiverWorker* worker, std::string flow_id)
 {
-    mxlFlowReader reader{};
-    while (!worker->stop.load())
-    {
-        if (mxlCreateFlowReader(session->instance, flow_id.c_str(), "{}", &reader) == MXL_STATUS_OK)
-        {
-            break;
-        }
-        mxlSleepForNs(50'000'000);
-    }
-    if (worker->stop.load())
-    {
-        return;
-    }
-
     std::size_t const batch = static_cast<std::size_t>(kAudioBatchSamples);
     std::uint64_t samples = 0;
+    std::optional<std::uint64_t> last_index;
     std::chrono::steady_clock::time_point last_timeout{};
     while (!worker->stop.load())
     {
-        mxlFlowRuntimeInfo runtime{};
-        if (mxlFlowReaderGetRuntimeInfo(reader, &runtime) != MXL_STATUS_OK || runtime.headIndex < batch)
+        mxlFlowReader reader{};
+        if (!open_flow_reader(session, worker, flow_id, &reader))
         {
-            mxlSleepForNs(10'000'000);
-            continue;
+            return;
         }
-        mxlWrappedMultiBufferSlice slices{};
-        mxlStatus const status =
-            mxlFlowReaderGetSamples(reader, runtime.headIndex, batch, 500'000'000, &slices);
-        if (status == MXL_ERR_TIMEOUT || status == MXL_ERR_OUT_OF_RANGE_TOO_EARLY)
+        while (!worker->stop.load())
         {
-            maybe_log(last_timeout, "audio timeout waiting for samples");
-            continue;
+            mxlFlowRuntimeInfo runtime{};
+            mxlStatus status = mxlFlowReaderGetRuntimeInfo(reader, &runtime);
+            if (flow_reader_gone(status))
+            {
+                break;
+            }
+            if (status != MXL_STATUS_OK || runtime.headIndex < batch)
+            {
+                mxlSleepForNs(10'000'000);
+                continue;
+            }
+            if (last_index && runtime.headIndex == *last_index)
+            {
+                bool active = false;
+                if (mxlIsFlowActive(session->instance, flow_id.c_str(), &active) != MXL_STATUS_OK || !active)
+                {
+                    break;
+                }
+                mxlSleepForNs(10'000'000);
+                continue;
+            }
+            mxlWrappedMultiBufferSlice slices{};
+            status = mxlFlowReaderGetSamples(reader, runtime.headIndex, batch, 500'000'000, &slices);
+            if (flow_reader_gone(status))
+            {
+                break;
+            }
+            if (status == MXL_ERR_TIMEOUT || status == MXL_ERR_OUT_OF_RANGE_TOO_EARLY)
+            {
+                maybe_log(last_timeout, "audio timeout waiting for samples");
+                continue;
+            }
+            if (status != MXL_STATUS_OK)
+            {
+                maybe_log(last_timeout, "audio reader error");
+                mxlSleepForNs(50'000'000);
+                continue;
+            }
+            last_index = runtime.headIndex;
+            samples += batch;
+            bool const nonzero = samples_nonzero(slices);
+            if (samples == batch || samples % (batch * 10) == 0)
+            {
+                std::cout << "audio samples=" << samples << " last_index=" << runtime.headIndex
+                          << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
+                std::cout.flush();
+            }
         }
-        if (status != MXL_STATUS_OK)
-        {
-            maybe_log(last_timeout, "audio reader error");
-            mxlSleepForNs(50'000'000);
-            continue;
-        }
-        samples += batch;
-        bool const nonzero = samples_nonzero(slices);
-        if (samples == batch || samples % (batch * 10) == 0)
-        {
-            std::cout << "audio samples=" << samples << " last_index=" << runtime.headIndex
-                      << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
-            std::cout.flush();
-        }
+        mxlReleaseFlowReader(session->instance, reader);
     }
-    mxlReleaseFlowReader(session->instance, reader);
 }
 
 void start_worker(ConsumerSession* session, ReceiverWorker& worker, std::string const& flow_id)

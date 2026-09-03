@@ -53,7 +53,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential curl ninja-build pkg-config tar unzip zip
+            build-essential curl ninja-build pkg-config python3 tar unzip zip
           pip install 'cmake~=3.24' 'conan~=2.2'
 
       - name: Cache dependency prefix
@@ -99,3 +99,20 @@ jobs:
           export LD_LIBRARY_PATH="$PWD/.prefix/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
           ./build/mxl-nmos-producer --version
           ./build/mxl-nmos-consumer --version
+
+      - name: Smoke test
+        env:
+          SMOKE_LOG_DIR: ${{ github.workspace }}/smoke-logs
+        run: |
+          export LD_LIBRARY_PATH="$PWD/.prefix/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+          ./scripts/smoke.sh
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: logs
+          path: |
+            smoke-logs/
+            build/Testing/Temporary/
+          if-no-files-found: ignore

@@ -32,7 +32,7 @@ int main(int argc, char* argv[])
 
     if (!options.http_port_set)
     {
-        options.http_port = 3211;
+        options.http_port = 18081;
     }
 
     mxl_nmos_example::DomainIdentity identity;
