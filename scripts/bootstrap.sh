@@ -203,7 +203,7 @@ Dependencies are installed in ${prefix}
 
 Configure and build this example with:
 
-  cmake -S . -B build -DCMAKE_PREFIX_PATH=${prefix} -DCMAKE_BUILD_TYPE=Release
+  cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=${prefix} -DCMAKE_BUILD_TYPE=Release -DMXL_NMOS_WARNINGS_AS_ERRORS=ON
   cmake --build build --parallel
 
 Both applications load the shared libraries at run time:

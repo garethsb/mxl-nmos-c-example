@@ -38,6 +38,7 @@ pip install 'cmake~=3.24' 'conan~=2.2'
 ```sh
 ./scripts/bootstrap.sh
 cmake -S . -B build \
+  -G Ninja \
   -DCMAKE_PREFIX_PATH="$PWD/.prefix" \
   -DCMAKE_BUILD_TYPE=Release \
   -DMXL_NMOS_WARNINGS_AS_ERRORS=ON

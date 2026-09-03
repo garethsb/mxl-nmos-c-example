@@ -23,7 +23,7 @@ if(NOT mxl_FOUND OR NOT nvnmos_FOUND)
         "Could not find ${missing_packages}.\n"
         "Install the pinned dependencies, then point CMake at them:\n"
         "  ./scripts/bootstrap.sh\n"
-        "  cmake -S . -B build -DCMAKE_PREFIX_PATH=${CMAKE_SOURCE_DIR}/.prefix\n"
+        "  cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=${CMAKE_SOURCE_DIR}/.prefix\n"
         "Existing installations work too, by adding their prefixes to "
         "CMAKE_PREFIX_PATH.")
 endif()
