@@ -48,6 +48,23 @@ void expect(bool condition, char const* expression)
 
 #define EXPECT(condition) expect(static_cast<bool>(condition), #condition)
 
+std::string producer_seed_for(unsigned int port)
+{
+    return std::string{"mxl-nmos-producer:"} + std::to_string(port);
+}
+
+std::string mxl_flow_id_for(unsigned int port, char const* sender_name)
+{
+    char id[NVNMOS_ID_LEN]{};
+    std::string const seed = producer_seed_for(port);
+    std::string const name = mxl_nmos_example::mxl_flow_id_seed_name(sender_name);
+    if (!nmos_make_flow_id(seed.c_str(), name.c_str(), id, sizeof id))
+    {
+        return {};
+    }
+    return id;
+}
+
 bool http_exchange(
     char const* host,
     unsigned int port,
@@ -243,10 +260,16 @@ int main()
 
     auto instance = mxlCreateInstance(domain_path.string().c_str(), "{}");
     EXPECT(instance != nullptr);
+    std::string const video_flow_id = mxl_flow_id_for(port, mxl_nmos_example::kVideoSenderName);
+    EXPECT(!video_flow_id.empty());
+    char nmos_flow_id[NVNMOS_ID_LEN]{};
+    EXPECT(nmos_make_flow_id(
+        producer_seed_for(port).c_str(), mxl_nmos_example::kVideoSenderName, nmos_flow_id, sizeof nmos_flow_id));
+    EXPECT(video_flow_id != nmos_flow_id);
     mxlFlowReader reader{};
     if (instance != nullptr)
     {
-        EXPECT(mxlCreateFlowReader(instance, mxl_nmos_example::kVideoFlowId, "{}", &reader) == MXL_STATUS_OK);
+        EXPECT(mxlCreateFlowReader(instance, video_flow_id.c_str(), "{}", &reader) == MXL_STATUS_OK);
     }
 
     std::uint64_t first = 0;
@@ -284,7 +307,7 @@ int main()
     }
     EXPECT(grains >= 10);
 
-    std::string seed = std::string{"mxl-nmos-producer:"} + std::to_string(port);
+    std::string seed = producer_seed_for(port);
     char sender_id[NVNMOS_ID_LEN]{};
     EXPECT(nmos_make_sender_id(seed.c_str(), mxl_nmos_example::kVideoSenderName, sender_id, sizeof sender_id));
     std::string staged = std::string{"/x-nmos/connection/v1.2/single/senders/"} + sender_id + "/staged";
@@ -327,7 +350,7 @@ int main()
         bool reopened = false;
         for (int i = 0; i < 50; ++i)
         {
-            if (mxlCreateFlowReader(instance, mxl_nmos_example::kVideoFlowId, "{}", &reader) == MXL_STATUS_OK)
+            if (mxlCreateFlowReader(instance, video_flow_id.c_str(), "{}", &reader) == MXL_STATUS_OK)
             {
                 reopened = true;
                 break;

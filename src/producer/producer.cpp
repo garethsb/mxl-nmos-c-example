@@ -278,11 +278,23 @@ int run_producer(Options const& options, DomainIdentity const& identity)
 
     ProducerSession session;
     session.video.name = kVideoSenderName;
-    session.video.flow_def = video_sender_flow_def(identity);
     session.video.video = true;
     session.audio.name = kAudioSenderName;
-    session.audio.flow_def = audio_sender_flow_def(identity);
     session.audio.video = false;
+
+    std::string const seed = std::string{"mxl-nmos-producer:"} + std::to_string(options.http_port);
+    char video_flow_id[NVNMOS_ID_LEN]{};
+    char audio_flow_id[NVNMOS_ID_LEN]{};
+    std::string const video_flow_name = mxl_flow_id_seed_name(kVideoSenderName);
+    std::string const audio_flow_name = mxl_flow_id_seed_name(kAudioSenderName);
+    if (!nmos_make_flow_id(seed.c_str(), video_flow_name.c_str(), video_flow_id, sizeof video_flow_id) ||
+        !nmos_make_flow_id(seed.c_str(), audio_flow_name.c_str(), audio_flow_id, sizeof audio_flow_id))
+    {
+        std::cerr << "failed to compute MXL flow ids\n";
+        return EXIT_FAILURE;
+    }
+    session.video.flow_def = video_sender_flow_def(identity, video_flow_id);
+    session.audio.flow_def = audio_sender_flow_def(identity, audio_flow_id);
 
     session.instance = mxlCreateInstance(options.domain_path.c_str(), "{}");
     if (session.instance == nullptr)
@@ -306,7 +318,6 @@ int run_producer(Options const& options, DomainIdentity const& identity)
     senders[1].transport = NVNMOS_TRANSPORT_MXL;
     senders[1].transport_file = session.audio.flow_def.c_str();
 
-    std::string const seed = std::string{"mxl-nmos-producer:"} + std::to_string(options.http_port);
     NvNmosNodeConfig node{};
     node.host_addresses = host_addresses;
     node.num_host_addresses = 1;
@@ -350,8 +361,8 @@ int run_producer(Options const& options, DomainIdentity const& identity)
 
     std::cout << "listening on http://" << options.host_address << ':' << options.http_port << '\n';
     std::cout << "seed " << seed << '\n';
-    std::cout << "video sender flow id " << kVideoFlowId << '\n';
-    std::cout << "audio sender flow id " << kAudioFlowId << '\n';
+    std::cout << "video sender flow id " << video_flow_id << '\n';
+    std::cout << "audio sender flow id " << audio_flow_id << '\n';
     std::cout.flush();
 
     while (!g_interrupt.load())

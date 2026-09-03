@@ -139,17 +139,17 @@ std::string mxl_domain_id_tag(DomainIdentity const& domain)
     return domain.id.value_or("");
 }
 
-std::string video_sender_flow_def(DomainIdentity const& domain)
+std::string video_sender_flow_def(DomainIdentity const& domain, std::string const& flow_id)
 {
     picojson::object object = video_body(kVideoSenderName, kGroupHintVideo, domain);
-    object["id"] = picojson::value{std::string{kVideoFlowId}};
+    object["id"] = picojson::value{flow_id};
     return serialize(std::move(object));
 }
 
-std::string audio_sender_flow_def(DomainIdentity const& domain)
+std::string audio_sender_flow_def(DomainIdentity const& domain, std::string const& flow_id)
 {
     picojson::object object = audio_body(kAudioSenderName, kGroupHintAudio, domain);
-    object["id"] = picojson::value{std::string{kAudioFlowId}};
+    object["id"] = picojson::value{flow_id};
     return serialize(std::move(object));
 }
 

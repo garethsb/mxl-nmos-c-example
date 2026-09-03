@@ -11,20 +11,24 @@
 
 namespace mxl_nmos_example
 {
+// Sender names used in transport-file tags and NvNmos config.
 inline constexpr char const* kVideoSenderName = "video";
 inline constexpr char const* kAudioSenderName = "audio";
 inline constexpr char const* kVideoReceiverName = "video";
 inline constexpr char const* kAudioReceiverName = "audio";
 
-// Fixed Sender flow identities (RFC 4122-shaped). Receiver flow ids come from IS-05.
-inline constexpr char const* kVideoFlowId = "55555555-aaaa-4aaa-8aaa-555555555551";
-inline constexpr char const* kAudioFlowId = "55555555-bbbb-4bbb-8bbb-555555555552";
+// Name passed to nmos_make_flow_id so the MXL flow UUID is not the IS-04
+// Flow id for the same sender.
+inline std::string mxl_flow_id_seed_name(char const* sender_name)
+{
+    return std::string(sender_name) + "-mxl";
+}
 
 inline constexpr char const* kGroupHintVideo = "mxl-nmos-c-example:video";
 inline constexpr char const* kGroupHintAudio = "mxl-nmos-c-example:audio";
 
-std::string video_sender_flow_def(DomainIdentity const& domain);
-std::string audio_sender_flow_def(DomainIdentity const& domain);
+std::string video_sender_flow_def(DomainIdentity const& domain, std::string const& flow_id);
+std::string audio_sender_flow_def(DomainIdentity const& domain, std::string const& flow_id);
 std::string video_receiver_flow_def(DomainIdentity const& domain);
 std::string audio_receiver_flow_def(DomainIdentity const& domain);
 

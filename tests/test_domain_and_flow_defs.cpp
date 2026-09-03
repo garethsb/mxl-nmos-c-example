@@ -174,10 +174,10 @@ void test_transport_files()
     concrete.id = kUuidA;
 
     std::string error;
-    auto const video_null = mxl_nmos_example::video_sender_flow_def(none);
-    auto const audio_null = mxl_nmos_example::audio_sender_flow_def(none);
-    auto const video_id = mxl_nmos_example::video_sender_flow_def(concrete);
-    auto const audio_id = mxl_nmos_example::audio_sender_flow_def(concrete);
+    auto const video_null = mxl_nmos_example::video_sender_flow_def(none, kUuidA);
+    auto const audio_null = mxl_nmos_example::audio_sender_flow_def(none, kUuidB);
+    auto const video_id = mxl_nmos_example::video_sender_flow_def(concrete, kUuidA);
+    auto const audio_id = mxl_nmos_example::audio_sender_flow_def(concrete, kUuidB);
     auto const video_rx = mxl_nmos_example::video_receiver_flow_def(none);
     auto const audio_rx = mxl_nmos_example::audio_receiver_flow_def(concrete);
 
@@ -197,14 +197,14 @@ void test_transport_files()
 
     picojson::value video_doc;
     EXPECT(picojson::parse(video_doc, video_null).empty());
-    EXPECT(video_doc.get<picojson::object>().at("id").get<std::string>() == mxl_nmos_example::kVideoFlowId);
+    EXPECT(video_doc.get<picojson::object>().at("id").get<std::string>() == kUuidA);
     EXPECT(video_doc.get<picojson::object>().count("id") == 1);
 
     picojson::value rx_doc;
     EXPECT(picojson::parse(rx_doc, video_rx).empty());
     EXPECT(rx_doc.get<picojson::object>().count("id") == 0);
     auto const parsed_id = mxl_nmos_example::flow_id_from_transport_file(video_null);
-    EXPECT(parsed_id.has_value() && *parsed_id == mxl_nmos_example::kVideoFlowId);
+    EXPECT(parsed_id.has_value() && *parsed_id == kUuidA);
     EXPECT(!mxl_nmos_example::flow_id_from_transport_file(video_rx).has_value());
 }
 

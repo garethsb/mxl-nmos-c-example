@@ -50,6 +50,23 @@ void expect(bool condition, char const* expression)
 
 #define EXPECT(condition) expect(static_cast<bool>(condition), #condition)
 
+std::string producer_seed_for(unsigned int port)
+{
+    return std::string{"mxl-nmos-producer:"} + std::to_string(port);
+}
+
+std::string mxl_flow_id_for(unsigned int port, char const* sender_name)
+{
+    char id[NVNMOS_ID_LEN]{};
+    std::string const seed = producer_seed_for(port);
+    std::string const name = mxl_nmos_example::mxl_flow_id_seed_name(sender_name);
+    if (!nmos_make_flow_id(seed.c_str(), name.c_str(), id, sizeof id))
+    {
+        return {};
+    }
+    return id;
+}
+
 bool http_exchange(
     char const* host,
     unsigned int port,
@@ -301,13 +318,18 @@ int main()
         return std::string{"/x-nmos/connection/v1.2/single/receivers/"} + id + "/staged";
     };
 
+    std::string const video_flow_id = mxl_flow_id_for(producer_port, mxl_nmos_example::kVideoSenderName);
+    std::string const audio_flow_id = mxl_flow_id_for(producer_port, mxl_nmos_example::kAudioSenderName);
+    EXPECT(!video_flow_id.empty());
+    EXPECT(!audio_flow_id.empty());
+
     int status = 0;
     std::string body;
     EXPECT(http_patch(
         "127.0.0.1",
         consumer_port,
         staged(video_rx),
-        connect_json(mxl_nmos_example::kVideoFlowId),
+        connect_json(video_flow_id.c_str()),
         status,
         body));
     EXPECT(status == 200 || status == 202);
@@ -315,7 +337,7 @@ int main()
         "127.0.0.1",
         consumer_port,
         staged(audio_rx),
-        connect_json(mxl_nmos_example::kAudioFlowId),
+        connect_json(audio_flow_id.c_str()),
         status,
         body));
     EXPECT(status == 200 || status == 202);
@@ -348,7 +370,7 @@ int main()
             "127.0.0.1",
             consumer_port,
             staged(video_rx),
-            connect_json(mxl_nmos_example::kVideoFlowId),
+            connect_json(video_flow_id.c_str()),
             status,
             body));
         EXPECT(status == 200 || status == 202);
@@ -359,7 +381,7 @@ int main()
         "127.0.0.1",
         consumer_port,
         staged(video_rx),
-        connect_json(mxl_nmos_example::kVideoFlowId),
+        connect_json(video_flow_id.c_str()),
         status,
         body));
     EXPECT(wait_log(consumer_log, "video grains="));
