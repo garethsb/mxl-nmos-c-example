@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Build and install the MXL SDK and libnvnmos into a local prefix so that this
-# example can find them with find_package(). Safe to re-run: work already done
-# is skipped unless --force is given.
+# example can find them with find_package(). Safe to re-run: a package is only
+# rebuilt when its revision has changed, or when --force is given.
 
 set -euo pipefail
 
@@ -80,6 +80,36 @@ package_installed() {
     [ -f "${prefix}/lib/cmake/$1/$1-config.cmake" ]
 }
 
+# The revision to install: the HEAD of a checkout given in MXL_SRC or
+# NVNMOS_SRC, otherwise the pinned ref.
+wanted_revision() {
+    local source="$1" ref="$2"
+    if [ -n "${source}" ]; then
+        git -C "${source}" rev-parse HEAD 2>/dev/null || printf '%s' "${source}"
+    else
+        printf '%s' "${ref}"
+    fi
+}
+
+# Each install records its revision in the prefix, so that a changed pin or a
+# different checkout is rebuilt.
+installed_revision_file() {
+    printf '%s/share/mxl-nmos-c-example/%s.revision' "${prefix}" "$1"
+}
+
+package_current() {
+    local package="$1" revision="$2" file
+    file="$(installed_revision_file "${package}")"
+    package_installed "${package}" && [ -f "${file}" ] && [ "$(cat "${file}")" = "${revision}" ]
+}
+
+record_revision() {
+    local package="$1" revision="$2" file
+    file="$(installed_revision_file "${package}")"
+    mkdir -p "$(dirname "${file}")"
+    printf '%s\n' "${revision}" > "${file}"
+}
+
 resolve_vcpkg() {
     local candidate
     for candidate in "${VCPKG_ROOT:-}" "${VCPKG_INSTALLATION_ROOT:-}" "${HOME}/vcpkg"; do
@@ -99,8 +129,8 @@ resolve_vcpkg() {
 }
 
 build_mxl() {
-    if package_installed mxl && [ "${force}" -eq 0 ]; then
-        log "MXL SDK already installed in ${prefix}"
+    if package_current mxl "${mxl_revision}" && [ "${force}" -eq 0 ]; then
+        log "MXL SDK ${mxl_revision} already installed in ${prefix}"
         return
     fi
 
@@ -129,11 +159,12 @@ build_mxl() {
         -DBUILD_DOCS=OFF
     cmake --build "${work_directory}/mxl-build" --parallel "${jobs}"
     cmake --install "${work_directory}/mxl-build"
+    record_revision mxl "${mxl_revision}"
 }
 
 build_nvnmos() {
-    if package_installed nvnmos && [ "${force}" -eq 0 ]; then
-        log "libnvnmos already installed in ${prefix}"
+    if package_current nvnmos "${nvnmos_revision}" && [ "${force}" -eq 0 ]; then
+        log "libnvnmos ${nvnmos_revision} already installed in ${prefix}"
         return
     fi
 
@@ -168,20 +199,24 @@ build_nvnmos() {
         -DNVNMOS_BUILD_EXAMPLES=OFF
     cmake --build "${build_directory}" --parallel "${jobs}"
     cmake --install "${build_directory}"
+    record_revision nvnmos "${nvnmos_revision}"
 }
 
 require_tool git "Install git, for example: sudo apt install git"
 require_tool cmake "Install CMake 3.24 or later, for example: pip install 'cmake~=3.24'"
 require_tool c++ "Install a C++17 compiler, for example: sudo apt install build-essential"
 
-if ! package_installed mxl || [ "${force}" -eq 1 ]; then
+mxl_revision="$(wanted_revision "${MXL_SRC:-}" "${MXL_REF}")"
+nvnmos_revision="$(wanted_revision "${NVNMOS_SRC:-}" "${NVNMOS_REF}")"
+
+if ! package_current mxl "${mxl_revision}" || [ "${force}" -eq 1 ]; then
     require_tool ninja "Install Ninja, for example: sudo apt install ninja-build"
     require_tool pkg-config "Install pkg-config, for example: sudo apt install pkg-config"
     require_tool tar "Install tar, for example: sudo apt install tar"
     require_tool zip "Install zip, for example: sudo apt install zip"
 fi
 
-if ! package_installed nvnmos || [ "${force}" -eq 1 ]; then
+if ! package_current nvnmos "${nvnmos_revision}" || [ "${force}" -eq 1 ]; then
     require_tool conan "Install Conan 2.2 or later, for example: pip install 'conan~=2.2'"
 fi
 

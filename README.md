@@ -46,9 +46,10 @@ cmake --build build --parallel
 export LD_LIBRARY_PATH="$PWD/.prefix/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 ```
 
-`MXL_SRC` and `NVNMOS_SRC` point bootstrap at existing checkouts. Bootstrap is
-idempotent. Skip it if both packages are already installed and listed in
-`CMAKE_PREFIX_PATH`.
+`MXL_SRC` and `NVNMOS_SRC` point bootstrap at existing checkouts. Bootstrap
+records the revision of each package that it installs, and on later runs
+rebuilds only a package whose pin or checkout has changed. Skip it if both
+packages are already installed and listed in `CMAKE_PREFIX_PATH`.
 
 ## Two terminals
 
