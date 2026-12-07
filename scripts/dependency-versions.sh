@@ -4,12 +4,12 @@
 #
 # Pinned dependency revisions, sourced by scripts/bootstrap.sh and CI.
 #
-# This pair is the combination that NVIDIA/nvnmos itself builds and tests
-# against, so libnvnmos and the MXL SDK agree on BCP-007-03 behaviour.
-# Update both together.
+# libnvnmos does not depend on the MXL SDK, so each revision can be updated
+# on its own. Run the tests and scripts/smoke.sh after changing either one.
 
 MXL_REPOSITORY="${MXL_REPOSITORY:-https://github.com/dmf-mxl/mxl}"
-MXL_REF="${MXL_REF:-5201833c68293525a87507bb734e9b80148bb71d}"
+# The tip of the release/v1.1 branch on 2026-12-01.
+MXL_REF="${MXL_REF:-a4517e83865cd916a56eb758b58925215adf262c}"
 
 NVNMOS_REPOSITORY="${NVNMOS_REPOSITORY:-https://github.com/NVIDIA/nvnmos}"
 NVNMOS_REF="${NVNMOS_REF:-d4cf425005a6b046b104c72a7324ca2fce066e43}"
