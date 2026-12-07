@@ -22,6 +22,7 @@ namespace mxl_nmos_example
         auto ec = std::error_code{};
         std::filesystem::create_directories(options.domain_path, ec);
 
+        // MXL flows are shared memory files, so the domain directory must be on tmpfs.
         auto is_tmpfs = false;
         if ((mxlIsTmpFs(options.domain_path.c_str(), &is_tmpfs) != MXL_STATUS_OK) || !is_tmpfs)
         {
@@ -48,6 +49,8 @@ namespace mxl_nmos_example
         settings.host_address = options.host_address;
         settings.http_port = options.http_port;
         settings.receiver_transport_files = {video_receiver_flow_def(identity), audio_receiver_flow_def(identity)};
+        // When a controller connects a receiver through IS-05, read the MXL flow named by the id in the transport file.
+        // When it disables the receiver, stop reading.
         settings.on_receiver_activated = [&](char const* name, char const* transport_file)
         {
             auto const receiver = std::string_view{(name != nullptr) ? name : ""};
@@ -101,6 +104,8 @@ namespace mxl_nmos_example
         std::cout << "waiting for IS-05 activation\n";
         std::cout.flush();
 
+        // The objects are destroyed in reverse order of declaration. The Node stops first, so no activation handler runs while
+        // the threads stop. The MXL instance is destroyed last.
         return wait_for_shutdown();
     }
 }

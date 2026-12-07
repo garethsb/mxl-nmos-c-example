@@ -21,6 +21,7 @@ namespace mxl_nmos_example
         auto ec = std::error_code{};
         std::filesystem::create_directories(options.domain_path, ec);
 
+        // MXL flows are shared memory files, so the domain directory must be on tmpfs.
         auto is_tmpfs = false;
         if ((mxlIsTmpFs(options.domain_path.c_str(), &is_tmpfs) != MXL_STATUS_OK) || !is_tmpfs)
         {
@@ -28,6 +29,7 @@ namespace mxl_nmos_example
             return EXIT_FAILURE;
         }
 
+        // NvNmos derives every id from the seed, so the ids are the same each time the producer starts on the same port.
         auto const seed = std::string{"mxl-nmos-producer:"} + std::to_string(options.http_port);
         auto const video_flow_id = make_mxl_flow_id(seed, kVideoSenderName);
         auto const audio_flow_id = make_mxl_flow_id(seed, kAudioSenderName);
@@ -57,6 +59,7 @@ namespace mxl_nmos_example
         settings.host_address = options.host_address;
         settings.http_port = options.http_port;
         settings.sender_transport_files = {video_flow_def, audio_flow_def};
+        // When a controller disables or enables a sender through IS-05, stop or start that sender's flow writer.
         settings.on_sender_activated = [&](char const* name, char const* transport_file)
         {
             auto const sender = std::string_view{(name != nullptr) ? name : ""};
@@ -94,6 +97,7 @@ namespace mxl_nmos_example
             return EXIT_FAILURE;
         }
 
+        // Start writing, then report to NvNmos that the senders are active.
         video_writer.start();
         audio_writer.start();
         if (!node.activate_sender(kVideoSenderName, video_flow_def) || !node.activate_sender(kAudioSenderName, audio_flow_def))
@@ -110,6 +114,8 @@ namespace mxl_nmos_example
         std::cout << "audio sender flow id " << audio_flow_id << '\n';
         std::cout.flush();
 
+        // The objects are destroyed in reverse order of declaration. The Node stops first, so no activation handler runs while
+        // the threads stop. The MXL instance is destroyed last.
         return wait_for_shutdown();
     }
 }

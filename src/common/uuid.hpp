@@ -9,8 +9,12 @@
 
 namespace mxl_nmos_example
 {
-    // 8-4-4-4-12 lowercase hexadecimal groups. Domain files and NMOS ids use this
-    // shape; version and variant nibbles are not constrained here.
+    /**
+     * Check that a string has the UUID form used by MXL domain files and NMOS ids: lowercase hexadecimal in 8-4-4-4-12 groups.
+     * The version and variant digits are not checked.
+     * \param[in] value The string to check.
+     * \return true if the string has that form.
+     */
     inline bool is_uuid(std::string_view value)
     {
         if (value.size() != 36)

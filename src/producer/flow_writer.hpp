@@ -12,15 +12,29 @@
 
 namespace mxl_nmos_example
 {
+    /**
+     * A thread that creates an MXL flow writer and writes one grain or one batch of samples each time the MXL clock reaches the
+     * next index. A failed MXL call requests a shutdown with EXIT_FAILURE.
+     */
     class FlowWriterThread
     {
     public:
+        /**
+         * \param[in] instance The MXL instance, which must outlive this object.
+         * \param[in] flow_def The MXL flow definition.
+         * \param[in] video true to write v210 colour bars, false to write a float32 tone.
+         */
         FlowWriterThread(mxlInstance instance, std::string flow_def, bool video);
         FlowWriterThread(FlowWriterThread const&) = delete;
         FlowWriterThread& operator=(FlowWriterThread const&) = delete;
+
+        /** Stop the thread. */
         ~FlowWriterThread();
 
+        /** Start the thread, unless it is already running. */
         void start();
+
+        /** Stop the thread and wait for it to release the flow writer. */
         void stop();
 
     private:

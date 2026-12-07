@@ -62,6 +62,7 @@ namespace mxl_nmos_example
                 return;
             }
             auto const writer = std::unique_ptr<mxlFlowWriter_t, FlowWriterDeleter>{handle, FlowWriterDeleter{instance}};
+            // Start at the index for the current time, then keep a count of our own, so that a late wake-up does not skip a grain.
             auto const rate = config.common.grainRate;
             auto index = mxlGetCurrentIndex(&rate);
             while (!stop.load())
@@ -86,6 +87,7 @@ namespace mxl_nmos_example
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }
+                // Sleep until the next grain is due. mxlGetNsUntilIndex returns 0 when the writer is behind, so it catches up.
                 ++index;
                 mxlSleepForNs(mxlGetNsUntilIndex(index, &rate));
             }
@@ -104,9 +106,10 @@ namespace mxl_nmos_example
             }
             auto const writer = std::unique_ptr<mxlFlowWriter_t, FlowWriterDeleter>{handle, FlowWriterDeleter{instance}};
             auto const rate = config.common.grainRate;
+            // Commit the batch size that the flow configuration suggests.
             auto const batch = std::size_t{config.common.maxCommitBatchSizeHint};
             auto samples = std::vector<float>(batch);
-            // Index is the end of the batch.
+            // For continuous flows, the index passed to MXL is the last sample of the batch.
             auto index = mxlGetCurrentIndex(&rate);
             while (!stop.load())
             {

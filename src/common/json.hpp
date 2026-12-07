@@ -4,6 +4,7 @@
 #ifndef MXL_NMOS_EXAMPLE_JSON_HPP
 #define MXL_NMOS_EXAMPLE_JSON_HPP
 
+// Include picojson with 64-bit integer support, and without the GCC warnings that it raises, so that the build can use -Werror.
 #ifndef PICOJSON_USE_INT64
 #   define PICOJSON_USE_INT64
 #endif

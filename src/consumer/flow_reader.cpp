@@ -98,15 +98,19 @@ namespace mxl_nmos_example
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }
+                // Start at the index for the current time, then ask for each grain in turn.
                 auto const rate = config.common.grainRate;
                 auto index = mxlGetCurrentIndex(&rate);
                 while (!stop.load())
                 {
                     auto grain = mxlGrainInfo{};
                     std::uint8_t* payload = nullptr;
+                    // Block until the grain is committed. The deadline is when the next grain is due, so a missing grain does not
+                    // stall the reader.
                     status = mxlFlowReaderGetGrain(reader.get(), index, mxlGetNsUntilIndex(index + 1, &rate), &grain, &payload);
                     if (status == MXL_STATUS_OK)
                     {
+                        // A writer that has no media for an index commits a grain marked invalid, so that the ring buffer still moves forward.
                         if ((grain.flags & MXL_GRAIN_FLAG_INVALID) == 0)
                         {
                             ++grains;
@@ -122,10 +126,13 @@ namespace mxl_nmos_example
                     }
                     else if ((status == MXL_ERR_OUT_OF_RANGE_TOO_EARLY) || (status == MXL_ERR_OUT_OF_RANGE_TOO_LATE))
                     {
+                        // The grain was not committed by the deadline, or it has already left the ring buffer. Start again at
+                        // the index for the current time.
                         index = mxlGetCurrentIndex(&rate);
                     }
                     else if (status == MXL_ERR_FLOW_INVALID)
                     {
+                        // The writer has replaced the flow, for example after a restart. Open a new reader.
                         break;
                     }
                     else
@@ -158,11 +165,13 @@ namespace mxl_nmos_example
                     return;
                 }
                 auto const rate = config.common.grainRate;
+                // Read the batch size that the flow configuration suggests, and at least 48 samples (1 ms at 48 kHz).
                 auto const window = std::size_t{std::max(config.common.maxSyncBatchSizeHint, 48U)};
-                // Index is the end of the window.
+                // For continuous flows, the index passed to MXL is the last sample of the window.
                 auto index = mxlGetCurrentIndex(&rate);
                 while (!stop.load())
                 {
+                    // Block until the window is committed, or until the next window is due.
                     auto slices = mxlWrappedMultiBufferSlice{};
                     status = mxlFlowReaderGetSamples(reader.get(), index, window, mxlGetNsUntilIndex(index + window, &rate), &slices);
                     if (status == MXL_STATUS_OK)
