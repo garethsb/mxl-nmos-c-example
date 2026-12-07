@@ -12,7 +12,8 @@ MXL_REPOSITORY="${MXL_REPOSITORY:-https://github.com/dmf-mxl/mxl}"
 MXL_REF="${MXL_REF:-a4517e83865cd916a56eb758b58925215adf262c}"
 
 NVNMOS_REPOSITORY="${NVNMOS_REPOSITORY:-https://github.com/NVIDIA/nvnmos}"
-NVNMOS_REF="${NVNMOS_REF:-d4cf425005a6b046b104c72a7324ca2fce066e43}"
+# The v0.2.0 release.
+NVNMOS_REF="${NVNMOS_REF:-9942cbd18480cccd323d7afc9742440a21f15772}"
 
 VCPKG_REPOSITORY="${VCPKG_REPOSITORY:-https://github.com/microsoft/vcpkg}"
 
