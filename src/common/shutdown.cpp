@@ -4,6 +4,7 @@
 #include "shutdown.hpp"
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <atomic>
 #include <thread>
 
@@ -11,11 +12,12 @@ namespace mxl_nmos_example
 {
     namespace
     {
-        std::atomic<bool> g_interrupt{false};
+        std::atomic<bool> g_shutdown{false};
+        std::atomic<int> g_exit_code{EXIT_SUCCESS};
 
         void on_signal(int)
         {
-            g_interrupt.store(true);
+            g_shutdown.store(true);
         }
     }
 
@@ -28,11 +30,18 @@ namespace mxl_nmos_example
         sigaction(SIGTERM, &action, nullptr);
     }
 
-    void wait_for_shutdown()
+    void request_shutdown(int exit_code)
     {
-        while (!g_interrupt.load())
+        g_exit_code.store(exit_code);
+        g_shutdown.store(true);
+    }
+
+    int wait_for_shutdown()
+    {
+        while (!g_shutdown.load())
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
+        return g_exit_code.load();
     }
 }

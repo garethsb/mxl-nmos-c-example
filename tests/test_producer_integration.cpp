@@ -175,6 +175,22 @@ namespace
             return -1;
         }
 
+        int wait_for_exit(std::chrono::milliseconds timeout)
+        {
+            auto const deadline = std::chrono::steady_clock::now() + timeout;
+            while ((pid_ > 0) && (std::chrono::steady_clock::now() < deadline))
+            {
+                auto status = 0;
+                if (waitpid(pid_, &status, WNOHANG) == pid_)
+                {
+                    pid_ = -1;
+                    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+            return -1;
+        }
+
     private:
         pid_t pid_ = -1;
     };
@@ -367,6 +383,19 @@ int main()
     EXPECT(exit_code == 0);
 
     fs::remove_all(domain_path, ec);
+
+    // The producer cannot create its flows in a read-only domain, so it must exit with a failure code.
+    // Root ignores the directory permissions, so this check needs an unprivileged user.
+    if (geteuid() != 0)
+    {
+        fs::create_directories(domain_path);
+        fs::permissions(domain_path, fs::perms::owner_read | fs::perms::owner_exec);
+        auto failing = ChildProcess{start_producer(domain_path.string().c_str(), port + 1)};
+        auto const failing_exit_code = failing.wait_for_exit(std::chrono::seconds(10));
+        EXPECT(failing_exit_code == EXIT_FAILURE);
+        fs::permissions(domain_path, fs::perms::owner_all);
+        fs::remove_all(domain_path, ec);
+    }
 
     if (failures != 0)
     {

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <mxl/mxl.h>
@@ -38,14 +39,15 @@ namespace mxl_nmos_example
         auto const video_flow_def = video_sender_flow_def(identity, video_flow_id);
         auto const audio_flow_def = audio_sender_flow_def(identity, audio_flow_id);
 
-        auto const instance = mxlCreateInstance(options.domain_path.c_str(), "{}");
+        auto const instance = std::unique_ptr<mxlInstance_t, decltype(&mxlDestroyInstance)>{
+            mxlCreateInstance(options.domain_path.c_str(), "{}"), &mxlDestroyInstance};
         if (instance == nullptr)
         {
             std::cerr << "failed to create MXL instance\n";
             return EXIT_FAILURE;
         }
-        auto video_writer = FlowWriterThread{instance, video_flow_def, true};
-        auto audio_writer = FlowWriterThread{instance, audio_flow_def, false};
+        auto video_writer = FlowWriterThread{instance.get(), video_flow_def, true};
+        auto audio_writer = FlowWriterThread{instance.get(), audio_flow_def, false};
 
         auto settings = NmosNodeSettings{};
         settings.label = "mxl-nmos-producer";
@@ -89,7 +91,6 @@ namespace mxl_nmos_example
         if (!node.start(settings))
         {
             std::cerr << "failed to create NvNmos Node server\n";
-            mxlDestroyInstance(instance);
             return EXIT_FAILURE;
         }
 
@@ -98,10 +99,6 @@ namespace mxl_nmos_example
         if (!node.activate_sender(kVideoSenderName, video_flow_def) || !node.activate_sender(kAudioSenderName, audio_flow_def))
         {
             std::cerr << "failed to report sender activation\n";
-            node.stop();
-            video_writer.stop();
-            audio_writer.stop();
-            mxlDestroyInstance(instance);
             return EXIT_FAILURE;
         }
 
@@ -113,12 +110,6 @@ namespace mxl_nmos_example
         std::cout << "audio sender flow id " << audio_flow_id << '\n';
         std::cout.flush();
 
-        wait_for_shutdown();
-
-        node.stop();
-        video_writer.stop();
-        audio_writer.stop();
-        mxlDestroyInstance(instance);
-        return EXIT_SUCCESS;
+        return wait_for_shutdown();
     }
 }

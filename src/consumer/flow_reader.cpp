@@ -2,18 +2,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "flow_reader.hpp"
-#include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <algorithm>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <mxl/flow.h>
 #include <mxl/time.h>
+#include "common/shutdown.hpp"
 
 namespace mxl_nmos_example
 {
     namespace
     {
+        // Releases a flow reader. mxlReleaseFlowReader also needs the instance, so the deleter holds it.
+        struct FlowReaderDeleter
+        {
+            mxlInstance instance;
+
+            void operator()(mxlFlowReader reader) const
+            {
+                mxlReleaseFlowReader(instance, reader);
+            }
+        };
+
         bool payload_nonzero(std::uint8_t const* data, std::uint32_t size)
         {
             if ((data == nullptr) || (size == 0))
@@ -53,18 +66,6 @@ namespace mxl_nmos_example
             return false;
         }
 
-        void maybe_log(std::chrono::steady_clock::time_point& last, char const* line)
-        {
-            auto const now = std::chrono::steady_clock::now();
-            if ((now - last) < std::chrono::seconds(1))
-            {
-                return;
-            }
-            last = now;
-            std::cout << line << '\n';
-            std::cout.flush();
-        }
-
         bool open_flow_reader(mxlInstance instance, std::atomic<bool> const& stop, std::string const& flow_id, mxlFlowReader* reader)
         {
             while (!stop.load())
@@ -81,21 +82,21 @@ namespace mxl_nmos_example
         void video_loop(mxlInstance instance, std::string const& flow_id, std::atomic<bool> const& stop)
         {
             auto grains = std::uint64_t{0};
-            auto last_error = std::chrono::steady_clock::time_point{};
             while (!stop.load())
             {
-                mxlFlowReader reader = nullptr;
-                if (!open_flow_reader(instance, stop, flow_id, &reader))
+                mxlFlowReader handle = nullptr;
+                if (!open_flow_reader(instance, stop, flow_id, &handle))
                 {
                     return;
                 }
+                auto const reader = std::unique_ptr<mxlFlowReader_t, FlowReaderDeleter>{handle, FlowReaderDeleter{instance}};
                 auto config = mxlFlowConfigInfo{};
-                if (mxlFlowReaderGetConfigInfo(reader, &config) != MXL_STATUS_OK)
+                auto status = mxlFlowReaderGetConfigInfo(reader.get(), &config);
+                if (status != MXL_STATUS_OK)
                 {
-                    maybe_log(last_error, "video reader error");
-                    mxlReleaseFlowReader(instance, reader);
-                    mxlSleepForNs(50'000'000);
-                    continue;
+                    std::cerr << "failed to get video flow config: status " << status << '\n';
+                    request_shutdown(EXIT_FAILURE);
+                    return;
                 }
                 auto const rate = config.common.grainRate;
                 auto index = mxlGetCurrentIndex(&rate);
@@ -103,7 +104,7 @@ namespace mxl_nmos_example
                 {
                     auto grain = mxlGrainInfo{};
                     std::uint8_t* payload = nullptr;
-                    auto const status = mxlFlowReaderGetGrain(reader, index, mxlGetNsUntilIndex(index + 1, &rate), &grain, &payload);
+                    status = mxlFlowReaderGetGrain(reader.get(), index, mxlGetNsUntilIndex(index + 1, &rate), &grain, &payload);
                     if (status == MXL_STATUS_OK)
                     {
                         if ((grain.flags & MXL_GRAIN_FLAG_INVALID) == 0)
@@ -129,32 +130,32 @@ namespace mxl_nmos_example
                     }
                     else
                     {
-                        maybe_log(last_error, "video reader error");
-                        mxlSleepForNs(50'000'000);
+                        std::cerr << "failed to read video grain: status " << status << '\n';
+                        request_shutdown(EXIT_FAILURE);
+                        return;
                     }
                 }
-                mxlReleaseFlowReader(instance, reader);
             }
         }
 
         void audio_loop(mxlInstance instance, std::string const& flow_id, std::atomic<bool> const& stop)
         {
             auto samples = std::uint64_t{0};
-            auto last_error = std::chrono::steady_clock::time_point{};
             while (!stop.load())
             {
-                mxlFlowReader reader = nullptr;
-                if (!open_flow_reader(instance, stop, flow_id, &reader))
+                mxlFlowReader handle = nullptr;
+                if (!open_flow_reader(instance, stop, flow_id, &handle))
                 {
                     return;
                 }
+                auto const reader = std::unique_ptr<mxlFlowReader_t, FlowReaderDeleter>{handle, FlowReaderDeleter{instance}};
                 auto config = mxlFlowConfigInfo{};
-                if (mxlFlowReaderGetConfigInfo(reader, &config) != MXL_STATUS_OK)
+                auto status = mxlFlowReaderGetConfigInfo(reader.get(), &config);
+                if (status != MXL_STATUS_OK)
                 {
-                    maybe_log(last_error, "audio reader error");
-                    mxlReleaseFlowReader(instance, reader);
-                    mxlSleepForNs(50'000'000);
-                    continue;
+                    std::cerr << "failed to get audio flow config: status " << status << '\n';
+                    request_shutdown(EXIT_FAILURE);
+                    return;
                 }
                 auto const rate = config.common.grainRate;
                 auto const window = std::size_t{std::max(config.common.maxSyncBatchSizeHint, 48U)};
@@ -163,7 +164,7 @@ namespace mxl_nmos_example
                 while (!stop.load())
                 {
                     auto slices = mxlWrappedMultiBufferSlice{};
-                    auto const status = mxlFlowReaderGetSamples(reader, index, window, mxlGetNsUntilIndex(index + window, &rate), &slices);
+                    status = mxlFlowReaderGetSamples(reader.get(), index, window, mxlGetNsUntilIndex(index + window, &rate), &slices);
                     if (status == MXL_STATUS_OK)
                     {
                         samples += window;
@@ -186,11 +187,11 @@ namespace mxl_nmos_example
                     }
                     else
                     {
-                        maybe_log(last_error, "audio reader error");
-                        mxlSleepForNs(50'000'000);
+                        std::cerr << "failed to read audio samples: status " << status << '\n';
+                        request_shutdown(EXIT_FAILURE);
+                        return;
                     }
                 }
-                mxlReleaseFlowReader(instance, reader);
             }
         }
     }

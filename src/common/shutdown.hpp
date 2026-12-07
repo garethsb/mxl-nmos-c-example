@@ -7,7 +7,8 @@
 namespace mxl_nmos_example
 {
     void install_shutdown_handlers();
-    void wait_for_shutdown();
+    void request_shutdown(int exit_code);
+    int wait_for_shutdown();
 }
 
 #endif

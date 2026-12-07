@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -28,14 +29,15 @@ namespace mxl_nmos_example
             return EXIT_FAILURE;
         }
 
-        auto const instance = mxlCreateInstance(options.domain_path.c_str(), "{}");
+        auto const instance = std::unique_ptr<mxlInstance_t, decltype(&mxlDestroyInstance)>{
+            mxlCreateInstance(options.domain_path.c_str(), "{}"), &mxlDestroyInstance};
         if (instance == nullptr)
         {
             std::cerr << "failed to create MXL instance\n";
             return EXIT_FAILURE;
         }
-        auto video_reader = FlowReaderThread{instance, true};
-        auto audio_reader = FlowReaderThread{instance, false};
+        auto video_reader = FlowReaderThread{instance.get(), true};
+        auto audio_reader = FlowReaderThread{instance.get(), false};
 
         auto const seed = std::string{"mxl-nmos-consumer:"} + std::to_string(options.http_port);
         auto settings = NmosNodeSettings{};
@@ -89,7 +91,6 @@ namespace mxl_nmos_example
         if (!node.start(settings))
         {
             std::cerr << "failed to create NvNmos Node server\n";
-            mxlDestroyInstance(instance);
             return EXIT_FAILURE;
         }
 
@@ -100,12 +101,6 @@ namespace mxl_nmos_example
         std::cout << "waiting for IS-05 activation\n";
         std::cout.flush();
 
-        wait_for_shutdown();
-
-        node.stop();
-        video_reader.stop();
-        audio_reader.stop();
-        mxlDestroyInstance(instance);
-        return EXIT_SUCCESS;
+        return wait_for_shutdown();
     }
 }

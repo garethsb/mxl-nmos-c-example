@@ -3,20 +3,34 @@
 
 #include "flow_writer.hpp"
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <algorithm>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <utility>
 #include <vector>
 #include <mxl/flow.h>
 #include <mxl/time.h>
 #include "common/pattern.hpp"
+#include "common/shutdown.hpp"
 
 namespace mxl_nmos_example
 {
     namespace
     {
+        // Releases a flow writer. mxlReleaseFlowWriter also needs the instance, so the deleter holds it.
+        struct FlowWriterDeleter
+        {
+            mxlInstance instance;
+
+            void operator()(mxlFlowWriter writer) const
+            {
+                mxlReleaseFlowWriter(instance, writer);
+            }
+        };
+
         void copy_floats_to_channel(mxlMutableWrappedMultiBufferSlice const& slices, std::size_t channel, float const* samples,
             std::size_t sample_count)
         {
@@ -38,46 +52,57 @@ namespace mxl_nmos_example
 
         void video_loop(mxlInstance instance, std::string const& flow_def, std::atomic<bool> const& stop)
         {
-            mxlFlowWriter writer = nullptr;
+            mxlFlowWriter handle = nullptr;
             auto config = mxlFlowConfigInfo{};
             auto created = false;
-            if (mxlCreateFlowWriter(instance, flow_def.c_str(), "{}", &writer, &config, &created) != MXL_STATUS_OK)
+            if (mxlCreateFlowWriter(instance, flow_def.c_str(), "{}", &handle, &config, &created) != MXL_STATUS_OK)
             {
                 std::cerr << "failed to create video flow writer\n";
+                request_shutdown(EXIT_FAILURE);
                 return;
             }
+            auto const writer = std::unique_ptr<mxlFlowWriter_t, FlowWriterDeleter>{handle, FlowWriterDeleter{instance}};
             auto const rate = config.common.grainRate;
             auto index = mxlGetCurrentIndex(&rate);
             while (!stop.load())
             {
                 auto grain = mxlGrainInfo{};
                 std::uint8_t* buffer = nullptr;
-                if (mxlFlowWriterOpenGrain(writer, index, &grain, &buffer) == MXL_STATUS_OK)
+                auto status = mxlFlowWriterOpenGrain(writer.get(), index, &grain, &buffer);
+                if (status != MXL_STATUS_OK)
                 {
-                    fill_v210_colour_bars(
-                        buffer, grain.grainSize, kVideoWidth, kVideoHeight, static_cast<int>(index % static_cast<std::uint64_t>(kVideoWidth)));
-                    grain.validSlices = grain.totalSlices;
-                    if (mxlFlowWriterCommitGrain(writer, &grain) != MXL_STATUS_OK)
-                    {
-                        mxlFlowWriterCancelGrain(writer);
-                    }
+                    std::cerr << "failed to open video grain: status " << status << '\n';
+                    request_shutdown(EXIT_FAILURE);
+                    return;
+                }
+                fill_v210_colour_bars(
+                    buffer, grain.grainSize, kVideoWidth, kVideoHeight, static_cast<int>(index % static_cast<std::uint64_t>(kVideoWidth)));
+                grain.validSlices = grain.totalSlices;
+                status = mxlFlowWriterCommitGrain(writer.get(), &grain);
+                if (status != MXL_STATUS_OK)
+                {
+                    mxlFlowWriterCancelGrain(writer.get());
+                    std::cerr << "failed to commit video grain: status " << status << '\n';
+                    request_shutdown(EXIT_FAILURE);
+                    return;
                 }
                 ++index;
                 mxlSleepForNs(mxlGetNsUntilIndex(index, &rate));
             }
-            mxlReleaseFlowWriter(instance, writer);
         }
 
         void audio_loop(mxlInstance instance, std::string const& flow_def, std::atomic<bool> const& stop)
         {
-            mxlFlowWriter writer = nullptr;
+            mxlFlowWriter handle = nullptr;
             auto config = mxlFlowConfigInfo{};
             auto created = false;
-            if (mxlCreateFlowWriter(instance, flow_def.c_str(), "{}", &writer, &config, &created) != MXL_STATUS_OK)
+            if (mxlCreateFlowWriter(instance, flow_def.c_str(), "{}", &handle, &config, &created) != MXL_STATUS_OK)
             {
                 std::cerr << "failed to create audio flow writer\n";
+                request_shutdown(EXIT_FAILURE);
                 return;
             }
+            auto const writer = std::unique_ptr<mxlFlowWriter_t, FlowWriterDeleter>{handle, FlowWriterDeleter{instance}};
             auto const rate = config.common.grainRate;
             auto const batch = std::size_t{config.common.maxCommitBatchSizeHint};
             auto samples = std::vector<float>(batch);
@@ -86,22 +111,29 @@ namespace mxl_nmos_example
             while (!stop.load())
             {
                 auto slices = mxlMutableWrappedMultiBufferSlice{};
-                if (mxlFlowWriterOpenSamples(writer, index, batch, &slices) == MXL_STATUS_OK)
+                auto status = mxlFlowWriterOpenSamples(writer.get(), index, batch, &slices);
+                if (status != MXL_STATUS_OK)
                 {
-                    fill_float32_tone(samples.data(), batch, kAudioSampleRate, kToneHertz, index - batch + 1);
-                    for (auto ch = std::size_t{0}; ch < slices.count; ++ch)
-                    {
-                        copy_floats_to_channel(slices, ch, samples.data(), batch);
-                    }
-                    if (mxlFlowWriterCommitSamples(writer) != MXL_STATUS_OK)
-                    {
-                        mxlFlowWriterCancelSamples(writer);
-                    }
+                    std::cerr << "failed to open audio samples: status " << status << '\n';
+                    request_shutdown(EXIT_FAILURE);
+                    return;
+                }
+                fill_float32_tone(samples.data(), batch, kAudioSampleRate, kToneHertz, index - batch + 1);
+                for (auto ch = std::size_t{0}; ch < slices.count; ++ch)
+                {
+                    copy_floats_to_channel(slices, ch, samples.data(), batch);
+                }
+                status = mxlFlowWriterCommitSamples(writer.get());
+                if (status != MXL_STATUS_OK)
+                {
+                    mxlFlowWriterCancelSamples(writer.get());
+                    std::cerr << "failed to commit audio samples: status " << status << '\n';
+                    request_shutdown(EXIT_FAILURE);
+                    return;
                 }
                 index += batch;
                 mxlSleepForNs(mxlGetNsUntilIndex(index, &rate));
             }
-            mxlReleaseFlowWriter(instance, writer);
         }
     }
 
