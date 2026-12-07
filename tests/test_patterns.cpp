@@ -6,30 +6,29 @@
 #include <cstdlib>
 #include <iostream>
 #include <vector>
-
 #include "common/pattern.hpp"
 
 namespace
 {
-int failures = 0;
+    int failures = 0;
 
-void expect(bool condition, char const* expression)
-{
-    if (!condition)
+    void expect(bool condition, char const* expression)
     {
-        std::cerr << "FAIL: " << expression << '\n';
-        ++failures;
+        if (!condition)
+        {
+            std::cerr << "FAIL: " << expression << '\n';
+            ++failures;
+        }
     }
-}
 
 #define EXPECT(condition) expect(static_cast<bool>(condition), #condition)
 
-std::uint16_t first_luma(std::vector<std::uint8_t> const& frame)
-{
-    std::uint32_t const word = static_cast<std::uint32_t>(frame[0]) | (static_cast<std::uint32_t>(frame[1]) << 8) |
-        (static_cast<std::uint32_t>(frame[2]) << 16) | (static_cast<std::uint32_t>(frame[3]) << 24);
-    return static_cast<std::uint16_t>((word >> 10) & 0x3ffu);
-}
+    std::uint16_t first_luma(std::vector<std::uint8_t> const& frame)
+    {
+        std::uint32_t const word = static_cast<std::uint32_t>(frame[0]) | (static_cast<std::uint32_t>(frame[1]) << 8) |
+                                   (static_cast<std::uint32_t>(frame[2]) << 16) | (static_cast<std::uint32_t>(frame[3]) << 24);
+        return static_cast<std::uint16_t>((word >> 10) & 0x3ffu);
+    }
 }
 
 int main()

@@ -10,43 +10,37 @@
 
 namespace mxl_nmos_example
 {
-inline constexpr char const* kDomainDefFileName = "domain_def.json";
+    constexpr inline char const* kDomainDefFileName = "domain_def.json";
 
-// Advertised MXL Domain UUID, or application-resolved (IS-05 mxl_domain_id null).
-struct DomainIdentity
-{
-    std::optional<std::string> id;
-};
-
-struct DomainError
-{
-    enum class Kind
+    // Advertised MXL Domain UUID, or application-resolved (IS-05 mxl_domain_id null).
+    struct DomainIdentity
     {
-        none,
-        read,
-        parse,
-        missing_id,
-        invalid_uuid,
-        mismatch
+        std::optional<std::string> id;
     };
 
-    Kind kind = Kind::none;
-    std::string message;
-};
+    struct DomainError
+    {
+        enum class Kind
+        {
+            none,
+            read,
+            parse,
+            missing_id,
+            invalid_uuid,
+            mismatch
+        };
 
-// Read <domain_path>/domain_def.json when present. Absence is not an error.
-bool read_domain_def_id(
-    std::filesystem::path const& domain_path,
-    std::optional<std::string>& id,
-    DomainError& error);
+        Kind kind = Kind::none;
+        std::string message;
+    };
 
-// Combine an optional --domain-id with domain_def.json. The applications never
-// create that file.
-bool resolve_domain_identity(
-    std::filesystem::path const& domain_path,
-    std::optional<std::string> const& explicit_id,
-    DomainIdentity& identity,
-    DomainError& error);
+    // Read <domain_path>/domain_def.json when present. Absence is not an error.
+    bool read_domain_def_id(std::filesystem::path const& domain_path, std::optional<std::string>& id, DomainError& error);
+
+    // Combine an optional --domain-id with domain_def.json. The applications never
+    // create that file.
+    bool resolve_domain_identity(std::filesystem::path const& domain_path, std::optional<std::string> const& explicit_id, DomainIdentity& identity,
+        DomainError& error);
 }
 
 #endif

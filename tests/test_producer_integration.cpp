@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <chrono>
-#include <cstdint>
 #include <csignal>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -12,206 +12,192 @@
 #include <string>
 #include <thread>
 #include <vector>
-
-#include <arpa/inet.h>
-#include <netinet/in.h>
+#include <nvnmos.h>
+#include <unistd.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
-#include <unistd.h>
-
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <mxl/flow.h>
 #include <mxl/mxl.h>
 #include <mxl/time.h>
-#include <nvnmos.h>
-
 #include "common/flow_def.hpp"
 #include "common/pattern.hpp"
 
 #ifndef PRODUCER_PATH
-#define PRODUCER_PATH ""
+#   define PRODUCER_PATH ""
 #endif
 
 namespace
 {
-namespace fs = std::filesystem;
+    namespace fs = std::filesystem;
 
-int failures = 0;
+    int failures = 0;
 
-void expect(bool condition, char const* expression)
-{
-    if (!condition)
+    void expect(bool condition, char const* expression)
     {
-        std::cerr << "FAIL: " << expression << '\n';
-        ++failures;
+        if (!condition)
+        {
+            std::cerr << "FAIL: " << expression << '\n';
+            ++failures;
+        }
     }
-}
 
 #define EXPECT(condition) expect(static_cast<bool>(condition), #condition)
 
-std::string producer_seed_for(unsigned int port)
-{
-    return std::string{"mxl-nmos-producer:"} + std::to_string(port);
-}
+    std::string producer_seed_for(unsigned int port)
+    {
+        return std::string{"mxl-nmos-producer:"} + std::to_string(port);
+    }
 
-std::string mxl_flow_id_for(unsigned int port, char const* sender_name)
-{
-    char id[NVNMOS_ID_LEN]{};
-    std::string const seed = producer_seed_for(port);
-    std::string const name = mxl_nmos_example::mxl_flow_id_seed_name(sender_name);
-    if (!nmos_make_flow_id(seed.c_str(), name.c_str(), id, sizeof id))
+    std::string mxl_flow_id_for(unsigned int port, char const* sender_name)
     {
-        return {};
+        char id[NVNMOS_ID_LEN]{};
+        std::string const seed = producer_seed_for(port);
+        std::string const name = mxl_nmos_example::mxl_flow_id_seed_name(sender_name);
+        if (!nmos_make_flow_id(seed.c_str(), name.c_str(), id, sizeof id))
+        {
+            return {};
+        }
+        return id;
     }
-    return id;
-}
 
-bool http_exchange(
-    char const* host,
-    unsigned int port,
-    std::string const& request,
-    int& status,
-    std::string& body)
-{
-    int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0)
+    bool http_exchange(char const* host, unsigned int port, std::string const& request, int& status, std::string& body)
     {
-        return false;
-    }
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(static_cast<std::uint16_t>(port));
-    if (inet_pton(AF_INET, host, &addr.sin_addr) != 1)
-    {
-        ::close(fd);
-        return false;
-    }
-    if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0)
-    {
-        ::close(fd);
-        return false;
-    }
-    std::size_t sent = 0;
-    while (sent < request.size())
-    {
-        ssize_t const n = ::send(fd, request.data() + sent, request.size() - sent, 0);
-        if (n <= 0)
+        int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+        if (fd < 0)
+        {
+            return false;
+        }
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(static_cast<std::uint16_t>(port));
+        if (inet_pton(AF_INET, host, &addr.sin_addr) != 1)
         {
             ::close(fd);
             return false;
         }
-        sent += static_cast<std::size_t>(n);
-    }
-    std::string response;
-    char buffer[4096];
-    for (;;)
-    {
-        ssize_t const n = ::recv(fd, buffer, sizeof buffer, 0);
-        if (n < 0)
+        if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0)
         {
             ::close(fd);
             return false;
         }
-        if (n == 0)
+        std::size_t sent = 0;
+        while (sent < request.size())
         {
-            break;
+            ssize_t const n = ::send(fd, request.data() + sent, request.size() - sent, 0);
+            if (n <= 0)
+            {
+                ::close(fd);
+                return false;
+            }
+            sent += static_cast<std::size_t>(n);
         }
-        response.append(buffer, static_cast<std::size_t>(n));
-    }
-    ::close(fd);
-
-    auto const header_end = response.find("\r\n\r\n");
-    if (header_end == std::string::npos)
-    {
-        return false;
-    }
-    std::istringstream line(response.substr(0, response.find("\r\n")));
-    std::string http;
-    line >> http >> status;
-    body = response.substr(header_end + 4);
-    return status != 0;
-}
-
-bool http_get(char const* host, unsigned int port, char const* path, int& status, std::string& body)
-{
-    std::ostringstream request;
-    request << "GET " << path << " HTTP/1.1\r\nHost: " << host << ':' << port
-            << "\r\nConnection: close\r\n\r\n";
-    return http_exchange(host, port, request.str(), status, body);
-}
-
-bool http_patch(
-    char const* host,
-    unsigned int port,
-    std::string const& path,
-    std::string const& json,
-    int& status,
-    std::string& body)
-{
-    std::ostringstream request;
-    request << "PATCH " << path << " HTTP/1.1\r\nHost: " << host << ':' << port
-            << "\r\nContent-Type: application/json\r\nContent-Length: " << json.size()
-            << "\r\nConnection: close\r\n\r\n"
-            << json;
-    return http_exchange(host, port, request.str(), status, body);
-}
-
-class ChildProcess
-{
-public:
-    explicit ChildProcess(pid_t pid) : pid_(pid) {}
-    ChildProcess(ChildProcess const&) = delete;
-    ChildProcess& operator=(ChildProcess const&) = delete;
-
-    ~ChildProcess()
-    {
-        if (pid_ > 0)
+        std::string response;
+        char buffer[4096];
+        for (;;)
         {
+            ssize_t const n = ::recv(fd, buffer, sizeof buffer, 0);
+            if (n < 0)
+            {
+                ::close(fd);
+                return false;
+            }
+            if (n == 0)
+            {
+                break;
+            }
+            response.append(buffer, static_cast<std::size_t>(n));
+        }
+        ::close(fd);
+
+        auto const header_end = response.find("\r\n\r\n");
+        if (header_end == std::string::npos)
+        {
+            return false;
+        }
+        std::istringstream line(response.substr(0, response.find("\r\n")));
+        std::string http;
+        line >> http >> status;
+        body = response.substr(header_end + 4);
+        return status != 0;
+    }
+
+    bool http_get(char const* host, unsigned int port, char const* path, int& status, std::string& body)
+    {
+        std::ostringstream request;
+        request << "GET " << path << " HTTP/1.1\r\nHost: " << host << ':' << port << "\r\nConnection: close\r\n\r\n";
+        return http_exchange(host, port, request.str(), status, body);
+    }
+
+    bool http_patch(char const* host, unsigned int port, std::string const& path, std::string const& json, int& status, std::string& body)
+    {
+        std::ostringstream request;
+        request << "PATCH " << path << " HTTP/1.1\r\nHost: " << host << ':' << port
+                << "\r\nContent-Type: application/json\r\nContent-Length: " << json.size() << "\r\nConnection: close\r\n\r\n"
+                << json;
+        return http_exchange(host, port, request.str(), status, body);
+    }
+
+    class ChildProcess
+    {
+    public:
+        explicit ChildProcess(pid_t pid)
+            : pid_(pid)
+        {}
+
+        ChildProcess(ChildProcess const&) = delete;
+        ChildProcess& operator=(ChildProcess const&) = delete;
+
+        ~ChildProcess()
+        {
+            if (pid_ > 0)
+            {
+                kill(pid_, SIGINT);
+                waitpid(pid_, nullptr, 0);
+            }
+        }
+
+        int interrupt_and_wait()
+        {
+            if (pid_ <= 0)
+            {
+                return -1;
+            }
             kill(pid_, SIGINT);
-            waitpid(pid_, nullptr, 0);
-        }
-    }
-
-    int interrupt_and_wait()
-    {
-        if (pid_ <= 0)
-        {
+            int status = 0;
+            waitpid(pid_, &status, 0);
+            pid_ = -1;
+            if (WIFEXITED(status))
+            {
+                return WEXITSTATUS(status);
+            }
             return -1;
         }
-        kill(pid_, SIGINT);
-        int status = 0;
-        waitpid(pid_, &status, 0);
-        pid_ = -1;
-        if (WIFEXITED(status))
-        {
-            return WEXITSTATUS(status);
-        }
-        return -1;
-    }
 
-private:
-    pid_t pid_ = -1;
-};
+    private:
+        pid_t pid_ = -1;
+    };
 
-pid_t start_producer(char const* domain, unsigned int port)
-{
-    pid_t const pid = fork();
-    if (pid == 0)
+    pid_t start_producer(char const* domain, unsigned int port)
     {
-        std::string port_text = std::to_string(port);
-        char* args[] = {
-            const_cast<char*>(PRODUCER_PATH),
-            const_cast<char*>("--domain"),
-            const_cast<char*>(domain),
-            const_cast<char*>("--http-port"),
-            const_cast<char*>(port_text.c_str()),
-            const_cast<char*>("--host-address"),
-            const_cast<char*>("127.0.0.1"),
-            nullptr};
-        execv(PRODUCER_PATH, args);
-        _exit(127);
+        pid_t const pid = fork();
+        if (pid == 0)
+        {
+            std::string port_text = std::to_string(port);
+            char* args[] = {const_cast<char*>(PRODUCER_PATH),
+                const_cast<char*>("--domain"),
+                const_cast<char*>(domain),
+                const_cast<char*>("--http-port"),
+                const_cast<char*>(port_text.c_str()),
+                const_cast<char*>("--host-address"),
+                const_cast<char*>("127.0.0.1"),
+                nullptr};
+            execv(PRODUCER_PATH, args);
+            _exit(127);
+        }
+        return pid;
     }
-    return pid;
-}
 }
 
 int main()
@@ -263,8 +249,7 @@ int main()
     std::string const video_flow_id = mxl_flow_id_for(port, mxl_nmos_example::kVideoSenderName);
     EXPECT(!video_flow_id.empty());
     char nmos_flow_id[NVNMOS_ID_LEN]{};
-    EXPECT(nmos_make_flow_id(
-        producer_seed_for(port).c_str(), mxl_nmos_example::kVideoSenderName, nmos_flow_id, sizeof nmos_flow_id));
+    EXPECT(nmos_make_flow_id(producer_seed_for(port).c_str(), mxl_nmos_example::kVideoSenderName, nmos_flow_id, sizeof nmos_flow_id));
     EXPECT(video_flow_id != nmos_flow_id);
     mxlFlowReader reader{};
     if (instance != nullptr)
@@ -277,8 +262,7 @@ int main()
     for (int i = 0; i < 100; ++i)
     {
         mxlFlowRuntimeInfo runtime{};
-        if (instance != nullptr && mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK &&
-            runtime.headIndex != 0)
+        if (instance != nullptr && mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK && runtime.headIndex != 0)
         {
             first = runtime.headIndex;
             saw_head = true;
@@ -295,13 +279,11 @@ int main()
         {
             mxlGrainInfo grain{};
             std::uint8_t* payload = nullptr;
-            if (mxlFlowReaderGetGrain(reader, first + static_cast<std::uint64_t>(i), 2'000'000'000, &grain, &payload) ==
-                MXL_STATUS_OK)
+            if (mxlFlowReaderGetGrain(reader, first + static_cast<std::uint64_t>(i), 2'000'000'000, &grain, &payload) == MXL_STATUS_OK)
             {
                 ++grains;
                 EXPECT(payload != nullptr);
-                EXPECT(grain.grainSize == mxl_nmos_example::v210_frame_size(
-                                              mxl_nmos_example::kVideoWidth, mxl_nmos_example::kVideoHeight));
+                EXPECT(grain.grainSize == mxl_nmos_example::v210_frame_size(mxl_nmos_example::kVideoWidth, mxl_nmos_example::kVideoHeight));
             }
         }
     }
@@ -364,8 +346,7 @@ int main()
     for (int i = 0; i < 50; ++i)
     {
         mxlFlowRuntimeInfo runtime{};
-        if (instance != nullptr && mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK &&
-            runtime.headIndex > first)
+        if (instance != nullptr && mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK && runtime.headIndex > first)
         {
             advanced = true;
             break;

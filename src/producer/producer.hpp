@@ -9,7 +9,7 @@
 
 namespace mxl_nmos_example
 {
-int run_producer(Options const& options, DomainIdentity const& identity);
+    int run_producer(Options const& options, DomainIdentity const& identity);
 }
 
 #endif

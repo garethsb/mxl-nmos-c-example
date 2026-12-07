@@ -5,16 +5,16 @@
 #define MXL_NMOS_EXAMPLE_JSON_HPP
 
 #ifndef PICOJSON_USE_INT64
-#define PICOJSON_USE_INT64
+#   define PICOJSON_USE_INT64
 #endif
 #if defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wparentheses"
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#   pragma GCC diagnostic push
+#   pragma GCC diagnostic ignored "-Wparentheses"
+#   pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
 #include <picojson.h>
 #if defined(__GNUC__)
-#pragma GCC diagnostic pop
+#   pragma GCC diagnostic pop
 #endif
 
 #endif

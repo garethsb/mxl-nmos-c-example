@@ -8,32 +8,32 @@
 
 namespace mxl_nmos_example
 {
-// 8-4-4-4-12 lowercase hexadecimal groups. Domain files and NMOS ids use this
-// shape; version and variant nibbles are not constrained here.
-inline bool is_uuid(std::string_view value)
-{
-    if (value.size() != 36)
+    // 8-4-4-4-12 lowercase hexadecimal groups. Domain files and NMOS ids use this
+    // shape; version and variant nibbles are not constrained here.
+    inline bool is_uuid(std::string_view value)
     {
-        return false;
-    }
-    for (std::size_t i = 0; i < value.size(); ++i)
-    {
-        if (i == 8 || i == 13 || i == 18 || i == 23)
-        {
-            if (value[i] != '-')
-            {
-                return false;
-            }
-            continue;
-        }
-        char const c = value[i];
-        if ((c < '0' || c > '9') && (c < 'a' || c > 'f'))
+        if (value.size() != 36)
         {
             return false;
         }
+        for (std::size_t i = 0; i < value.size(); ++i)
+        {
+            if (i == 8 || i == 13 || i == 18 || i == 23)
+            {
+                if (value[i] != '-')
+                {
+                    return false;
+                }
+                continue;
+            }
+            char const c = value[i];
+            if ((c < '0' || c > '9') && (c < 'a' || c > 'f'))
+            {
+                return false;
+            }
+        }
+        return true;
     }
-    return true;
-}
 }
 
 #endif

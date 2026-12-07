@@ -6,7 +6,7 @@
 
 namespace mxl_nmos_example
 {
-int print_versions(char const* node_name);
+    int print_versions(char const* node_name);
 }
 
 #endif
