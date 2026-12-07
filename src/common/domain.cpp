@@ -4,6 +4,7 @@
 #include "domain.hpp"
 #include <fstream>
 #include <sstream>
+#include <utility>
 #include "json.hpp"
 #include "uuid.hpp"
 
@@ -23,7 +24,7 @@ namespace mxl_nmos_example
         error = DomainError{};
 
         auto const path = domain_def_path(domain_path);
-        std::ifstream file{path};
+        auto const file = std::ifstream{path};
         if (!file)
         {
             if (!std::filesystem::exists(path))
@@ -35,7 +36,7 @@ namespace mxl_nmos_example
             return false;
         }
 
-        std::ostringstream buffer;
+        auto buffer = std::ostringstream{};
         buffer << file.rdbuf();
         if (!file && !file.eof())
         {
@@ -44,8 +45,8 @@ namespace mxl_nmos_example
             return false;
         }
 
-        picojson::value document;
-        std::string const parse_error = picojson::parse(document, buffer.str());
+        auto document = picojson::value{};
+        auto const parse_error = picojson::parse(document, buffer.str());
         if (!parse_error.empty())
         {
             error.kind = DomainError::Kind::parse;
@@ -61,14 +62,14 @@ namespace mxl_nmos_example
 
         auto const& object = document.get<picojson::object>();
         auto const it = object.find("id");
-        if (it == object.end() || !it->second.is<std::string>() || it->second.get<std::string>().empty())
+        if ((it == object.end()) || !it->second.is<std::string>() || it->second.get<std::string>().empty())
         {
             error.kind = DomainError::Kind::missing_id;
             error.message = path.string() + " has no id";
             return false;
         }
 
-        std::string const value = it->second.get<std::string>();
+        auto const& value = it->second.get<std::string>();
         if (!is_uuid(value))
         {
             error.kind = DomainError::Kind::invalid_uuid;
@@ -84,13 +85,13 @@ namespace mxl_nmos_example
         DomainError& error)
     {
         identity = DomainIdentity{};
-        std::optional<std::string> file_id;
+        auto file_id = std::optional<std::string>{};
         if (!read_domain_def_id(domain_path, file_id, error))
         {
             return false;
         }
 
-        if (explicit_id && file_id && *explicit_id != *file_id)
+        if (explicit_id && file_id && (*explicit_id != *file_id))
         {
             error.kind = DomainError::Kind::mismatch;
             error.message = "--domain-id " + *explicit_id + " does not match " + domain_def_path(domain_path).string() + " id " + *file_id;
@@ -99,7 +100,7 @@ namespace mxl_nmos_example
 
         if (file_id)
         {
-            identity.id = file_id;
+            identity.id = std::move(file_id);
             return true;
         }
         identity.id = explicit_id;

@@ -32,7 +32,7 @@ namespace
 {
     namespace fs = std::filesystem;
 
-    int failures = 0;
+    auto failures = 0;
 
     void expect(bool condition, char const* expression)
     {
@@ -53,8 +53,8 @@ namespace
     std::string mxl_flow_id_for(unsigned int port, char const* sender_name)
     {
         char id[NVNMOS_ID_LEN]{};
-        std::string const seed = producer_seed_for(port);
-        std::string const name = mxl_nmos_example::mxl_flow_id_seed_name(sender_name);
+        auto const seed = producer_seed_for(port);
+        auto const name = mxl_nmos_example::mxl_flow_id_seed_name(sender_name);
         if (!nmos_make_flow_id(seed.c_str(), name.c_str(), id, sizeof id))
         {
             return {};
@@ -64,12 +64,12 @@ namespace
 
     bool http_exchange(char const* host, unsigned int port, std::string const& request, int& status, std::string& body)
     {
-        int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+        auto const fd = ::socket(AF_INET, SOCK_STREAM, 0);
         if (fd < 0)
         {
             return false;
         }
-        sockaddr_in addr{};
+        auto addr = sockaddr_in{};
         addr.sin_family = AF_INET;
         addr.sin_port = htons(static_cast<std::uint16_t>(port));
         if (inet_pton(AF_INET, host, &addr.sin_addr) != 1)
@@ -82,10 +82,10 @@ namespace
             ::close(fd);
             return false;
         }
-        std::size_t sent = 0;
+        auto sent = std::size_t{0};
         while (sent < request.size())
         {
-            ssize_t const n = ::send(fd, request.data() + sent, request.size() - sent, 0);
+            auto const n = ::send(fd, request.data() + sent, request.size() - sent, 0);
             if (n <= 0)
             {
                 ::close(fd);
@@ -93,11 +93,11 @@ namespace
             }
             sent += static_cast<std::size_t>(n);
         }
-        std::string response;
+        auto response = std::string{};
         char buffer[4096];
         for (;;)
         {
-            ssize_t const n = ::recv(fd, buffer, sizeof buffer, 0);
+            auto const n = ::recv(fd, buffer, sizeof buffer, 0);
             if (n < 0)
             {
                 ::close(fd);
@@ -116,8 +116,8 @@ namespace
         {
             return false;
         }
-        std::istringstream line(response.substr(0, response.find("\r\n")));
-        std::string http;
+        auto line = std::istringstream(response.substr(0, response.find("\r\n")));
+        auto http = std::string{};
         line >> http >> status;
         body = response.substr(header_end + 4);
         return status != 0;
@@ -125,14 +125,14 @@ namespace
 
     bool http_get(char const* host, unsigned int port, char const* path, int& status, std::string& body)
     {
-        std::ostringstream request;
+        auto request = std::ostringstream{};
         request << "GET " << path << " HTTP/1.1\r\nHost: " << host << ':' << port << "\r\nConnection: close\r\n\r\n";
         return http_exchange(host, port, request.str(), status, body);
     }
 
     bool http_patch(char const* host, unsigned int port, std::string const& path, std::string const& json, int& status, std::string& body)
     {
-        std::ostringstream request;
+        auto request = std::ostringstream{};
         request << "PATCH " << path << " HTTP/1.1\r\nHost: " << host << ':' << port
                 << "\r\nContent-Type: application/json\r\nContent-Length: " << json.size() << "\r\nConnection: close\r\n\r\n"
                 << json;
@@ -165,7 +165,7 @@ namespace
                 return -1;
             }
             kill(pid_, SIGINT);
-            int status = 0;
+            auto status = 0;
             waitpid(pid_, &status, 0);
             pid_ = -1;
             if (WIFEXITED(status))
@@ -181,18 +181,20 @@ namespace
 
     pid_t start_producer(char const* domain, unsigned int port)
     {
-        pid_t const pid = fork();
+        auto const pid = fork();
         if (pid == 0)
         {
-            std::string port_text = std::to_string(port);
-            char* args[] = {const_cast<char*>(PRODUCER_PATH),
+            auto const port_text = std::to_string(port);
+            char* const args[] = {
+                const_cast<char*>(PRODUCER_PATH),
                 const_cast<char*>("--domain"),
                 const_cast<char*>(domain),
                 const_cast<char*>("--http-port"),
                 const_cast<char*>(port_text.c_str()),
                 const_cast<char*>("--host-address"),
                 const_cast<char*>("127.0.0.1"),
-                nullptr};
+                nullptr,
+            };
             execv(PRODUCER_PATH, args);
             _exit(127);
         }
@@ -202,8 +204,8 @@ namespace
 
 int main()
 {
-    bool tmpfs = false;
-    if (mxlIsTmpFs("/dev/shm", &tmpfs) != MXL_STATUS_OK || !tmpfs)
+    auto tmpfs = false;
+    if ((mxlIsTmpFs("/dev/shm", &tmpfs) != MXL_STATUS_OK) || !tmpfs)
     {
         std::cout << "skipping producer integration: /dev/shm is not tmpfs\n";
         return 77;
@@ -215,26 +217,26 @@ int main()
     }
 
     auto const domain_path = fs::path{"/dev/shm"} / ("mxl-nmos-c-example-itest-" + std::to_string(getpid()));
-    std::error_code ec;
+    auto ec = std::error_code{};
     fs::remove_all(domain_path, ec);
     fs::create_directories(domain_path);
 
-    unsigned int const port = 13210;
-    pid_t const pid = start_producer(domain_path.string().c_str(), port);
+    auto const port = 13210U;
+    auto const pid = start_producer(domain_path.string().c_str(), port);
     if (pid <= 0)
     {
         std::cerr << "fork failed\n";
         fs::remove_all(domain_path, ec);
         return EXIT_FAILURE;
     }
-    ChildProcess child{pid};
+    auto child = ChildProcess{pid};
 
-    int status = 0;
-    std::string body;
-    bool ready = false;
+    auto status = 0;
+    auto body = std::string{};
+    auto ready = false;
     for (int i = 0; i < 100; ++i)
     {
-        if (http_get("127.0.0.1", port, "/x-nmos/node/v1.3/self/", status, body) && status == 200)
+        if (http_get("127.0.0.1", port, "/x-nmos/node/v1.3/self/", status, body) && (status == 200))
         {
             ready = true;
             break;
@@ -246,23 +248,23 @@ int main()
 
     auto instance = mxlCreateInstance(domain_path.string().c_str(), "{}");
     EXPECT(instance != nullptr);
-    std::string const video_flow_id = mxl_flow_id_for(port, mxl_nmos_example::kVideoSenderName);
+    auto const video_flow_id = mxl_flow_id_for(port, mxl_nmos_example::kVideoSenderName);
     EXPECT(!video_flow_id.empty());
     char nmos_flow_id[NVNMOS_ID_LEN]{};
     EXPECT(nmos_make_flow_id(producer_seed_for(port).c_str(), mxl_nmos_example::kVideoSenderName, nmos_flow_id, sizeof nmos_flow_id));
     EXPECT(video_flow_id != nmos_flow_id);
-    mxlFlowReader reader{};
+    auto reader = mxlFlowReader{};
     if (instance != nullptr)
     {
         EXPECT(mxlCreateFlowReader(instance, video_flow_id.c_str(), "{}", &reader) == MXL_STATUS_OK);
     }
 
-    std::uint64_t first = 0;
-    bool saw_head = false;
+    auto first = std::uint64_t{0};
+    auto saw_head = false;
     for (int i = 0; i < 100; ++i)
     {
-        mxlFlowRuntimeInfo runtime{};
-        if (instance != nullptr && mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK && runtime.headIndex != 0)
+        auto runtime = mxlFlowRuntimeInfo{};
+        if ((instance != nullptr) && (mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK) && (runtime.headIndex != 0))
         {
             first = runtime.headIndex;
             saw_head = true;
@@ -272,12 +274,12 @@ int main()
     }
     EXPECT(saw_head);
 
-    int grains = 0;
+    auto grains = 0;
     if (saw_head)
     {
         for (int i = 0; i < 10; ++i)
         {
-            mxlGrainInfo grain{};
+            auto grain = mxlGrainInfo{};
             std::uint8_t* payload = nullptr;
             if (mxlFlowReaderGetGrain(reader, first + static_cast<std::uint64_t>(i), 2'000'000'000, &grain, &payload) == MXL_STATUS_OK)
             {
@@ -289,23 +291,23 @@ int main()
     }
     EXPECT(grains >= 10);
 
-    std::string seed = producer_seed_for(port);
+    auto const seed = producer_seed_for(port);
     char sender_id[NVNMOS_ID_LEN]{};
     EXPECT(nmos_make_sender_id(seed.c_str(), mxl_nmos_example::kVideoSenderName, sender_id, sizeof sender_id));
-    std::string staged = std::string{"/x-nmos/connection/v1.2/single/senders/"} + sender_id + "/staged";
-    std::string disable = R"({"master_enable":false,"activation":{"mode":"activate_immediate"}})";
-    std::string enable = R"({"master_enable":true,"activation":{"mode":"activate_immediate"}})";
+    auto const staged = std::string{"/x-nmos/connection/v1.2/single/senders/"} + sender_id + "/staged";
+    auto const disable = std::string{R"({"master_enable":false,"activation":{"mode":"activate_immediate"}})"};
+    auto const enable = std::string{R"({"master_enable":true,"activation":{"mode":"activate_immediate"}})"};
 
-    int patch_status = 0;
-    std::string patch_body;
+    auto patch_status = 0;
+    auto patch_body = std::string{};
     EXPECT(http_patch("127.0.0.1", port, staged, disable, patch_status, patch_body));
-    EXPECT(patch_status == 200 || patch_status == 202);
+    EXPECT((patch_status == 200) || (patch_status == 202));
 
-    bool inactive = false;
-    std::uint64_t frozen = first;
+    auto inactive = false;
+    auto frozen = first;
     if (instance != nullptr)
     {
-        mxlFlowRuntimeInfo before{};
+        auto before = mxlFlowRuntimeInfo{};
         if (mxlFlowReaderGetRuntimeInfo(reader, &before) == MXL_STATUS_OK)
         {
             frozen = before.headIndex;
@@ -314,7 +316,7 @@ int main()
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     if (instance != nullptr)
     {
-        mxlFlowRuntimeInfo after{};
+        auto after = mxlFlowRuntimeInfo{};
         if (mxlFlowReaderGetRuntimeInfo(reader, &after) == MXL_STATUS_OK)
         {
             inactive = after.headIndex <= frozen + 2;
@@ -323,13 +325,13 @@ int main()
     EXPECT(inactive);
 
     EXPECT(http_patch("127.0.0.1", port, staged, enable, patch_status, patch_body));
-    EXPECT(patch_status == 200 || patch_status == 202);
+    EXPECT((patch_status == 200) || (patch_status == 202));
 
     if (instance != nullptr)
     {
         mxlReleaseFlowReader(instance, reader);
         reader = {};
-        bool reopened = false;
+        auto reopened = false;
         for (int i = 0; i < 50; ++i)
         {
             if (mxlCreateFlowReader(instance, video_flow_id.c_str(), "{}", &reader) == MXL_STATUS_OK)
@@ -342,11 +344,11 @@ int main()
         EXPECT(reopened);
     }
 
-    bool advanced = false;
+    auto advanced = false;
     for (int i = 0; i < 50; ++i)
     {
-        mxlFlowRuntimeInfo runtime{};
-        if (instance != nullptr && mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK && runtime.headIndex > first)
+        auto runtime = mxlFlowRuntimeInfo{};
+        if ((instance != nullptr) && (mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK) && (runtime.headIndex > first))
         {
             advanced = true;
             break;
@@ -361,7 +363,7 @@ int main()
         mxlDestroyInstance(instance);
     }
 
-    int const exit_code = child.interrupt_and_wait();
+    auto const exit_code = child.interrupt_and_wait();
     EXPECT(exit_code == 0);
 
     fs::remove_all(domain_path, ec);

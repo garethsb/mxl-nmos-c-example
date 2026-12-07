@@ -23,7 +23,7 @@ namespace
     using mxl_nmos_example::kDomainDefFileName;
     using mxl_nmos_example::ParseResult;
 
-    int failures = 0;
+    auto failures = 0;
 
     void expect(bool condition, char const* expression)
     {
@@ -42,7 +42,7 @@ namespace
         TempDir()
         {
             auto template_path = (fs::temp_directory_path() / "mxl-nmos-XXXXXX").string();
-            std::vector<char> buffer(template_path.begin(), template_path.end());
+            auto buffer = std::vector<char>(template_path.begin(), template_path.end());
             buffer.push_back('\0');
             if (mkdtemp(buffer.data()) == nullptr)
             {
@@ -56,7 +56,7 @@ namespace
 
         ~TempDir()
         {
-            std::error_code ec;
+            auto ec = std::error_code{};
             fs::remove_all(path_, ec);
         }
 
@@ -67,7 +67,7 @@ namespace
 
         void write_domain_def(std::string const& body) const
         {
-            std::ofstream file{path_ / kDomainDefFileName};
+            auto file = std::ofstream{path_ / kDomainDefFileName};
             file << body;
         }
 
@@ -77,7 +77,7 @@ namespace
 
     std::string domain_tag(std::string const& json)
     {
-        picojson::value document;
+        auto document = picojson::value{};
         auto const err = picojson::parse(document, json);
         if (!err.empty() || !document.is<picojson::object>())
         {
@@ -101,7 +101,7 @@ namespace
 
     void test_no_file()
     {
-        TempDir dir;
+        auto const dir = TempDir{};
         DomainIdentity identity;
         DomainError error;
         EXPECT(mxl_nmos_example::resolve_domain_identity(dir.path(), std::nullopt, identity, error));
@@ -114,7 +114,7 @@ namespace
 
     void test_valid_file()
     {
-        TempDir dir;
+        auto const dir = TempDir{};
         dir.write_domain_def(std::string{"{\"id\":\""} + kUuidA + "\",\"label\":\"test\"}");
         DomainIdentity identity;
         DomainError error;
@@ -127,7 +127,7 @@ namespace
 
     void test_malformed_file()
     {
-        TempDir dir;
+        auto const dir = TempDir{};
         dir.write_domain_def("{ not json");
         DomainIdentity identity;
         DomainError error;
@@ -137,7 +137,7 @@ namespace
 
     void test_missing_id()
     {
-        TempDir dir;
+        auto const dir = TempDir{};
         dir.write_domain_def("{\"label\":\"no id\"}");
         DomainIdentity identity;
         DomainError error;
@@ -151,7 +151,7 @@ namespace
 
     void test_invalid_uuid()
     {
-        TempDir dir;
+        auto const dir = TempDir{};
         dir.write_domain_def("{\"id\":\"not-a-uuid\"}");
         DomainIdentity identity;
         DomainError error;
@@ -161,7 +161,7 @@ namespace
 
     void test_mismatch()
     {
-        TempDir dir;
+        auto const dir = TempDir{};
         dir.write_domain_def(std::string{"{\"id\":\""} + kUuidA + "\"}");
         DomainIdentity identity;
         DomainError error;
@@ -175,7 +175,7 @@ namespace
         DomainIdentity concrete;
         concrete.id = kUuidA;
 
-        std::string error;
+        auto error = std::string{};
         auto const video_null = mxl_nmos_example::video_sender_flow_def(none, kUuidA);
         auto const audio_null = mxl_nmos_example::audio_sender_flow_def(none, kUuidB);
         auto const video_id = mxl_nmos_example::video_sender_flow_def(concrete, kUuidA);
@@ -197,23 +197,23 @@ namespace
         EXPECT(domain_tag(video_rx).empty());
         EXPECT(domain_tag(audio_rx) == kUuidA);
 
-        picojson::value video_doc;
+        auto video_doc = picojson::value{};
         EXPECT(picojson::parse(video_doc, video_null).empty());
         EXPECT(video_doc.get<picojson::object>().at("id").get<std::string>() == kUuidA);
         EXPECT(video_doc.get<picojson::object>().count("id") == 1);
 
-        picojson::value rx_doc;
+        auto rx_doc = picojson::value{};
         EXPECT(picojson::parse(rx_doc, video_rx).empty());
         EXPECT(rx_doc.get<picojson::object>().count("id") == 0);
         auto const parsed_id = mxl_nmos_example::flow_id_from_transport_file(video_null);
-        EXPECT(parsed_id.has_value() && *parsed_id == kUuidA);
+        EXPECT(parsed_id.has_value() && (*parsed_id == kUuidA));
         EXPECT(!mxl_nmos_example::flow_id_from_transport_file(video_rx).has_value());
     }
 
     void test_options()
     {
-        mxl_nmos_example::Options options;
-        std::string error;
+        auto options = mxl_nmos_example::Options{};
+        auto error = std::string{};
         char help[] = "prog";
         char help_flag[] = "--help";
         char* help_argv[] = {help, help_flag};

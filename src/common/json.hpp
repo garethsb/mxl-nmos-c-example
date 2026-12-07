@@ -7,13 +7,15 @@
 #ifndef PICOJSON_USE_INT64
 #   define PICOJSON_USE_INT64
 #endif
-#if defined(__GNUC__)
+#ifdef __GNUC__
 #   pragma GCC diagnostic push
 #   pragma GCC diagnostic ignored "-Wparentheses"
-#   pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#   ifndef __clang__
+#      pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#   endif
 #endif
 #include <picojson.h>
-#if defined(__GNUC__)
+#ifdef __GNUC__
 #   pragma GCC diagnostic pop
 #endif
 

@@ -12,16 +12,16 @@ namespace mxl_nmos_example
 {
     namespace
     {
-        picojson::value string_array(std::string value)
+        picojson::value string_array(std::string const& value)
         {
-            picojson::array items;
-            items.emplace_back(std::move(value));
+            auto items = picojson::array{};
+            items.emplace_back(value);
             return picojson::value{items};
         }
 
         picojson::value rational(std::int64_t numerator, std::int64_t denominator)
         {
-            picojson::object rate;
+            auto rate = picojson::object{};
             rate["numerator"] = picojson::value{numerator};
             rate["denominator"] = picojson::value{denominator};
             return picojson::value{rate};
@@ -29,7 +29,7 @@ namespace mxl_nmos_example
 
         picojson::object tags(char const* name, char const* group_hint, DomainIdentity const& domain)
         {
-            picojson::object object;
+            auto object = picojson::object{};
             object["urn:x-nmos:tag:grouphint/v1.0"] = string_array(group_hint);
             object["urn:x-nvnmos:tag:name"] = string_array(name);
             object["urn:x-nvnmos:tag:mxl-domain-id"] = string_array(mxl_domain_id_tag(domain));
@@ -38,7 +38,7 @@ namespace mxl_nmos_example
 
         picojson::value component(char const* name, std::int64_t width, std::int64_t height)
         {
-            picojson::object object;
+            auto object = picojson::object{};
             object["name"] = picojson::value{std::string{name}};
             object["width"] = picojson::value{width};
             object["height"] = picojson::value{height};
@@ -46,14 +46,14 @@ namespace mxl_nmos_example
             return picojson::value{object};
         }
 
-        std::string serialize(picojson::object object)
+        std::string serialize(picojson::object const& object)
         {
-            return picojson::value{std::move(object)}.serialize(true);
+            return picojson::value{object}.serialize(true);
         }
 
         picojson::object video_body(char const* name, char const* group_hint, DomainIdentity const& domain)
         {
-            picojson::object object;
+            auto object = picojson::object{};
             object["label"] = picojson::value{std::string{"1080p25 v210 colour bars"}};
             object["description"] = picojson::value{std::string{"1920x1080 progressive 25 fps v210"}};
             object["tags"] = picojson::value{tags(name, group_hint, domain)};
@@ -65,17 +65,17 @@ namespace mxl_nmos_example
             object["interlace_mode"] = picojson::value{std::string{"progressive"}};
             object["colorspace"] = picojson::value{std::string{"BT709"}};
             object["transfer_characteristic"] = picojson::value{std::string{"SDR"}};
-            picojson::array components;
+            auto components = picojson::array{};
             components.push_back(component("Y", kVideoWidth, kVideoHeight));
             components.push_back(component("Cb", kVideoWidth / 2, kVideoHeight));
             components.push_back(component("Cr", kVideoWidth / 2, kVideoHeight));
-            object["components"] = picojson::value{std::move(components)};
+            object["components"] = picojson::value{components};
             return object;
         }
 
         picojson::object audio_body(char const* name, char const* group_hint, DomainIdentity const& domain)
         {
-            picojson::object object;
+            auto object = picojson::object{};
             object["label"] = picojson::value{std::string{"stereo 48 kHz float32"}};
             object["description"] = picojson::value{std::string{"2 ch, 48 kHz, 32 bit"}};
             object["tags"] = picojson::value{tags(name, group_hint, domain)};
@@ -90,7 +90,7 @@ namespace mxl_nmos_example
         bool require_string(picojson::object const& object, char const* key, std::string& error)
         {
             auto const it = object.find(key);
-            if (it == object.end() || !it->second.is<std::string>() || it->second.get<std::string>().empty())
+            if ((it == object.end()) || !it->second.is<std::string>() || it->second.get<std::string>().empty())
             {
                 error = std::string("missing or empty ") + key;
                 return false;
@@ -101,7 +101,7 @@ namespace mxl_nmos_example
         bool require_tag_array(picojson::object const& tags_object, char const* key, std::string& error)
         {
             auto const it = tags_object.find(key);
-            if (it == tags_object.end() || !it->second.is<picojson::array>() || it->second.get<picojson::array>().empty())
+            if ((it == tags_object.end()) || !it->second.is<picojson::array>() || it->second.get<picojson::array>().empty())
             {
                 error = std::string("missing tag ") + key;
                 return false;
@@ -117,7 +117,7 @@ namespace mxl_nmos_example
         bool require_rational(picojson::object const& object, char const* key, std::string& error)
         {
             auto const it = object.find(key);
-            if (it == object.end() || !it->second.is<picojson::object>())
+            if ((it == object.end()) || !it->second.is<picojson::object>())
             {
                 error = std::string("missing ") + key;
                 return false;
@@ -139,16 +139,16 @@ namespace mxl_nmos_example
 
     std::string video_sender_flow_def(DomainIdentity const& domain, std::string const& flow_id)
     {
-        picojson::object object = video_body(kVideoSenderName, kGroupHintVideo, domain);
+        auto object = video_body(kVideoSenderName, kGroupHintVideo, domain);
         object["id"] = picojson::value{flow_id};
-        return serialize(std::move(object));
+        return serialize(object);
     }
 
     std::string audio_sender_flow_def(DomainIdentity const& domain, std::string const& flow_id)
     {
-        picojson::object object = audio_body(kAudioSenderName, kGroupHintAudio, domain);
+        auto object = audio_body(kAudioSenderName, kGroupHintAudio, domain);
         object["id"] = picojson::value{flow_id};
-        return serialize(std::move(object));
+        return serialize(object);
     }
 
     std::string video_receiver_flow_def(DomainIdentity const& domain)
@@ -163,18 +163,18 @@ namespace mxl_nmos_example
 
     std::optional<std::string> flow_id_from_transport_file(std::string const& json)
     {
-        picojson::value document;
+        auto document = picojson::value{};
         if (!picojson::parse(document, json).empty() || !document.is<picojson::object>())
         {
             return std::nullopt;
         }
         auto const& object = document.get<picojson::object>();
         auto const it = object.find("id");
-        if (it == object.end() || !it->second.is<std::string>())
+        if ((it == object.end()) || !it->second.is<std::string>())
         {
             return std::nullopt;
         }
-        std::string const id = it->second.get<std::string>();
+        auto const& id = it->second.get<std::string>();
         if (!is_uuid(id))
         {
             return std::nullopt;
@@ -184,8 +184,8 @@ namespace mxl_nmos_example
 
     bool transport_file_is_usable(std::string const& json, bool sender, bool video, std::string& error)
     {
-        picojson::value document;
-        std::string const parse_error = picojson::parse(document, json);
+        auto document = picojson::value{};
+        auto const parse_error = picojson::parse(document, json);
         if (!parse_error.empty())
         {
             error = parse_error;
@@ -201,7 +201,7 @@ namespace mxl_nmos_example
         if (sender)
         {
             auto const it = object.find("id");
-            if (it == object.end() || !it->second.is<std::string>() || !is_uuid(it->second.get<std::string>()))
+            if ((it == object.end()) || !it->second.is<std::string>() || !is_uuid(it->second.get<std::string>()))
             {
                 error = "sender flow id is missing or not a UUID";
                 return false;
@@ -214,7 +214,7 @@ namespace mxl_nmos_example
         }
 
         auto const tags_it = object.find("tags");
-        if (tags_it == object.end() || !tags_it->second.is<picojson::object>())
+        if ((tags_it == object.end()) || !tags_it->second.is<picojson::object>())
         {
             error = "missing tags";
             return false;
@@ -227,7 +227,7 @@ namespace mxl_nmos_example
             return false;
         }
 
-        auto const group = tags_object.at("urn:x-nmos:tag:grouphint/v1.0").get<picojson::array>().front().get<std::string>();
+        auto const& group = tags_object.at("urn:x-nmos:tag:grouphint/v1.0").get<picojson::array>().front().get<std::string>();
         if (group.find(':') == std::string::npos)
         {
             error = "group hint must be <group>:<role>";
@@ -240,13 +240,13 @@ namespace mxl_nmos_example
             {
                 return false;
             }
-            if (object.find("frame_width") == object.end() || object.find("frame_height") == object.end())
+            if ((object.find("frame_width") == object.end()) || (object.find("frame_height") == object.end()))
             {
                 error = "video flow is missing frame size";
                 return false;
             }
-            if (object.find("components") == object.end() || !object.at("components").is<picojson::array>() ||
-                object.at("components").get<picojson::array>().size() < 3)
+            if ((object.find("components") == object.end()) || !object.at("components").is<picojson::array>() ||
+                (object.at("components").get<picojson::array>().size() < 3))
             {
                 error = "video flow is missing components";
                 return false;

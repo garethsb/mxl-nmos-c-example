@@ -10,7 +10,7 @@
 
 namespace
 {
-    int failures = 0;
+    auto failures = 0;
 
     void expect(bool condition, char const* expression)
     {
@@ -25,9 +25,9 @@ namespace
 
     std::uint16_t first_luma(std::vector<std::uint8_t> const& frame)
     {
-        std::uint32_t const word = static_cast<std::uint32_t>(frame[0]) | (static_cast<std::uint32_t>(frame[1]) << 8) |
-                                   (static_cast<std::uint32_t>(frame[2]) << 16) | (static_cast<std::uint32_t>(frame[3]) << 24);
-        return static_cast<std::uint16_t>((word >> 10) & 0x3ffu);
+        auto const word = static_cast<std::uint32_t>(frame[0]) | (static_cast<std::uint32_t>(frame[1]) << 8U) |
+                          (static_cast<std::uint32_t>(frame[2]) << 16U) | (static_cast<std::uint32_t>(frame[3]) << 24U);
+        return static_cast<std::uint16_t>((word >> 10U) & 0x3FFU);
     }
 }
 
@@ -35,16 +35,16 @@ int main()
 {
     using namespace mxl_nmos_example;
     EXPECT(v210_line_stride(kVideoWidth) == 5120);
-    EXPECT(v210_frame_size(kVideoWidth, kVideoHeight) == 5120 * 1080);
+    EXPECT(v210_frame_size(kVideoWidth, kVideoHeight) == (std::size_t{5120} * 1080));
 
-    std::vector<std::uint8_t> frame0(v210_frame_size(kVideoWidth, kVideoHeight));
-    std::vector<std::uint8_t> frame1(frame0.size());
+    auto frame0 = std::vector<std::uint8_t>(v210_frame_size(kVideoWidth, kVideoHeight));
+    auto frame1 = std::vector<std::uint8_t>(frame0.size());
     fill_v210_colour_bars(frame0.data(), frame0.size(), kVideoWidth, kVideoHeight, 0);
     fill_v210_colour_bars(frame1.data(), frame1.size(), kVideoWidth, kVideoHeight, 240);
     EXPECT(frame0 != frame1);
     EXPECT(first_luma(frame0) > 600);
 
-    std::vector<float> tone(48);
+    auto tone = std::vector<float>(48);
     fill_float32_tone(tone.data(), tone.size(), kAudioSampleRate, kToneHertz, 0);
     EXPECT(std::fabs(tone[0]) < 1e-6f);
     EXPECT(std::fabs(tone[12] - 1.0f) < 1e-5f);

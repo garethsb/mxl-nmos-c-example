@@ -19,12 +19,12 @@ namespace mxl_nmos_example
     ParseResult parse_options(int argc, char** argv, Options& options, std::string& error)
     {
         options = Options{};
-        for (int i = 1; i < argc; ++i)
+        for (auto i = 1; i < argc; ++i)
         {
-            std::string_view const arg{argv[i]};
-            auto need_value = [&](char const* name) -> char const*
+            auto const arg = std::string_view{argv[i]};
+            auto const need_value = [&](char const* name) -> char const*
             {
-                if (i + 1 >= argc)
+                if ((i + 1) >= argc)
                 {
                     error = std::string(name) + " requires a value";
                     return nullptr;
@@ -32,7 +32,7 @@ namespace mxl_nmos_example
                 return argv[++i];
             };
 
-            if (arg == "--help" || arg == "-h")
+            if ((arg == "--help") || (arg == "-h"))
             {
                 options.help = true;
                 continue;
@@ -44,7 +44,7 @@ namespace mxl_nmos_example
             }
             if (arg == "--domain")
             {
-                char const* value = need_value("--domain");
+                auto const* const value = need_value("--domain");
                 if (value == nullptr)
                 {
                     return ParseResult::error;
@@ -54,7 +54,7 @@ namespace mxl_nmos_example
             }
             if (arg == "--domain-id")
             {
-                char const* value = need_value("--domain-id");
+                auto const* const value = need_value("--domain-id");
                 if (value == nullptr)
                 {
                     return ParseResult::error;
@@ -69,14 +69,14 @@ namespace mxl_nmos_example
             }
             if (arg == "--http-port")
             {
-                char const* value = need_value("--http-port");
+                auto const* const value = need_value("--http-port");
                 if (value == nullptr)
                 {
                     return ParseResult::error;
                 }
                 char* end = nullptr;
-                unsigned long const port = std::strtoul(value, &end, 10);
-                if (end == value || *end != '\0' || port == 0 || port > 65535)
+                auto const port = std::strtoul(value, &end, 10);
+                if ((end == value) || (*end != '\0') || (port == 0) || (port > 65535))
                 {
                     error = "invalid --http-port";
                     return ParseResult::error;
@@ -87,7 +87,7 @@ namespace mxl_nmos_example
             }
             if (arg == "--host-address")
             {
-                char const* value = need_value("--host-address");
+                auto const* const value = need_value("--host-address");
                 if (value == nullptr)
                 {
                     return ParseResult::error;

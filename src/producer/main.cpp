@@ -11,8 +11,8 @@
 
 int main(int argc, char* argv[])
 {
-    mxl_nmos_example::Options options;
-    std::string error;
+    auto options = mxl_nmos_example::Options{};
+    auto error = std::string{};
     switch (mxl_nmos_example::parse_options(argc, argv, options, error))
     {
         case mxl_nmos_example::ParseResult::help:    mxl_nmos_example::print_usage(argv[0]); return EXIT_SUCCESS;
@@ -24,8 +24,8 @@ int main(int argc, char* argv[])
         case mxl_nmos_example::ParseResult::ok: break;
     }
 
-    mxl_nmos_example::DomainIdentity identity;
-    mxl_nmos_example::DomainError domain_error;
+    auto identity = mxl_nmos_example::DomainIdentity{};
+    auto domain_error = mxl_nmos_example::DomainError{};
     if (!mxl_nmos_example::resolve_domain_identity(options.domain_path, options.domain_id, identity, domain_error))
     {
         std::cerr << domain_error.message << '\n';

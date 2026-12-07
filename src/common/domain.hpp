@@ -27,7 +27,7 @@ namespace mxl_nmos_example
             parse,
             missing_id,
             invalid_uuid,
-            mismatch
+            mismatch,
         };
 
         Kind kind = Kind::none;

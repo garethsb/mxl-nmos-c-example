@@ -39,11 +39,11 @@ namespace mxl_nmos_example
 
         bool payload_nonzero(std::uint8_t const* data, std::uint32_t size)
         {
-            if (data == nullptr || size == 0)
+            if ((data == nullptr) || (size == 0))
             {
                 return false;
             }
-            for (std::uint32_t i = 0; i < size; ++i)
+            for (auto i = std::uint32_t{0}; i < size; ++i)
             {
                 if (data[i] != 0)
                 {
@@ -55,17 +55,16 @@ namespace mxl_nmos_example
 
         bool samples_nonzero(mxlWrappedMultiBufferSlice const& slices)
         {
-            for (std::size_t ch = 0; ch < slices.count; ++ch)
+            for (auto ch = std::size_t{0}; ch < slices.count; ++ch)
             {
-                for (int fragment = 0; fragment < 2; ++fragment)
+                for (auto const& part : slices.base.fragments)
                 {
-                    auto const& part = slices.base.fragments[fragment];
-                    if (part.pointer == nullptr || part.size == 0)
+                    if ((part.pointer == nullptr) || (part.size == 0))
                     {
                         continue;
                     }
-                    auto const* bytes = static_cast<std::uint8_t const*>(part.pointer) + ch * slices.stride;
-                    for (std::size_t i = 0; i < part.size; ++i)
+                    auto const* bytes = static_cast<std::uint8_t const*>(part.pointer) + (ch * slices.stride);
+                    for (auto i = std::size_t{0}; i < part.size; ++i)
                     {
                         if (bytes[i] != 0)
                         {
@@ -124,7 +123,7 @@ namespace mxl_nmos_example
         void maybe_log(std::chrono::steady_clock::time_point& last, char const* line)
         {
             auto const now = std::chrono::steady_clock::now();
-            if (now - last < std::chrono::seconds(1))
+            if ((now - last) < std::chrono::seconds(1))
             {
                 return;
             }
@@ -135,10 +134,10 @@ namespace mxl_nmos_example
 
         bool flow_reader_gone(mxlStatus status)
         {
-            return status == MXL_ERR_FLOW_INVALID || status == MXL_ERR_INVALID_FLOW_READER || status == MXL_ERR_FLOW_NOT_FOUND;
+            return (status == MXL_ERR_FLOW_INVALID) || (status == MXL_ERR_INVALID_FLOW_READER) || (status == MXL_ERR_FLOW_NOT_FOUND);
         }
 
-        bool open_flow_reader(ConsumerSession* session, ReceiverWorker* worker, std::string const& flow_id, mxlFlowReader* reader)
+        bool open_flow_reader(ConsumerSession const* session, ReceiverWorker const* worker, std::string const& flow_id, mxlFlowReader* reader)
         {
             while (!worker->stop.load())
             {
@@ -151,43 +150,43 @@ namespace mxl_nmos_example
             return false;
         }
 
-        void video_loop(ConsumerSession* session, ReceiverWorker* worker, std::string flow_id)
+        void video_loop(ConsumerSession const* session, ReceiverWorker const* worker, std::string const& flow_id)
         {
-            std::uint64_t grains = 0;
-            std::optional<std::uint64_t> last_index;
-            std::chrono::steady_clock::time_point last_status{};
-            std::chrono::steady_clock::time_point last_timeout{};
+            auto grains = std::uint64_t{0};
+            auto last_index = std::optional<std::uint64_t>{};
+            auto last_status = std::chrono::steady_clock::time_point{};
+            auto last_timeout = std::chrono::steady_clock::time_point{};
             while (!worker->stop.load())
             {
-                mxlFlowReader reader{};
+                mxlFlowReader reader = nullptr;
                 if (!open_flow_reader(session, worker, flow_id, &reader))
                 {
                     return;
                 }
                 while (!worker->stop.load())
                 {
-                    mxlFlowRuntimeInfo runtime{};
-                    mxlStatus status = mxlFlowReaderGetRuntimeInfo(reader, &runtime);
+                    auto runtime = mxlFlowRuntimeInfo{};
+                    auto status = mxlFlowReaderGetRuntimeInfo(reader, &runtime);
                     if (flow_reader_gone(status))
                     {
                         break;
                     }
-                    if (status != MXL_STATUS_OK || runtime.headIndex == 0)
+                    if ((status != MXL_STATUS_OK) || (runtime.headIndex == 0))
                     {
                         mxlSleepForNs(20'000'000);
                         continue;
                     }
-                    if (last_index && runtime.headIndex == *last_index)
+                    if (last_index && (runtime.headIndex == *last_index))
                     {
-                        bool active = false;
-                        if (mxlIsFlowActive(session->instance, flow_id.c_str(), &active) != MXL_STATUS_OK || !active)
+                        auto active = false;
+                        if ((mxlIsFlowActive(session->instance, flow_id.c_str(), &active) != MXL_STATUS_OK) || !active)
                         {
                             break;
                         }
                         mxlSleepForNs(20'000'000);
                         continue;
                     }
-                    mxlGrainInfo grain{};
+                    auto grain = mxlGrainInfo{};
                     std::uint8_t* payload = nullptr;
                     status = mxlFlowReaderGetGrain(reader, runtime.headIndex, 500'000'000, &grain, &payload);
                     if (flow_reader_gone(status))
@@ -207,8 +206,8 @@ namespace mxl_nmos_example
                     }
                     last_index = runtime.headIndex;
                     ++grains;
-                    bool const nonzero = payload_nonzero(payload, grain.grainSize);
-                    if (grains == 1 || grains % 25 == 0)
+                    auto const nonzero = payload_nonzero(payload, grain.grainSize);
+                    if ((grains == 1) || ((grains % 25) == 0))
                     {
                         std::cout
                             << "video grains=" << grains << " last_index=" << grain.index << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
@@ -224,49 +223,49 @@ namespace mxl_nmos_example
             }
         }
 
-        void audio_loop(ConsumerSession* session, ReceiverWorker* worker, std::string flow_id)
+        void audio_loop(ConsumerSession const* session, ReceiverWorker const* worker, std::string const& flow_id)
         {
-            std::size_t const batch = static_cast<std::size_t>(kAudioBatchSamples);
-            std::uint64_t samples = 0;
-            std::optional<std::uint64_t> last_index;
-            std::chrono::steady_clock::time_point last_timeout{};
+            auto const batch = static_cast<std::size_t>(kAudioBatchSamples);
+            auto samples = std::uint64_t{0};
+            auto last_index = std::optional<std::uint64_t>{};
+            auto last_timeout = std::chrono::steady_clock::time_point{};
             while (!worker->stop.load())
             {
-                mxlFlowReader reader{};
+                mxlFlowReader reader = nullptr;
                 if (!open_flow_reader(session, worker, flow_id, &reader))
                 {
                     return;
                 }
                 while (!worker->stop.load())
                 {
-                    mxlFlowRuntimeInfo runtime{};
-                    mxlStatus status = mxlFlowReaderGetRuntimeInfo(reader, &runtime);
+                    auto runtime = mxlFlowRuntimeInfo{};
+                    auto status = mxlFlowReaderGetRuntimeInfo(reader, &runtime);
                     if (flow_reader_gone(status))
                     {
                         break;
                     }
-                    if (status != MXL_STATUS_OK || runtime.headIndex < batch)
+                    if ((status != MXL_STATUS_OK) || (runtime.headIndex < batch))
                     {
                         mxlSleepForNs(10'000'000);
                         continue;
                     }
-                    if (last_index && runtime.headIndex == *last_index)
+                    if (last_index && (runtime.headIndex == *last_index))
                     {
-                        bool active = false;
-                        if (mxlIsFlowActive(session->instance, flow_id.c_str(), &active) != MXL_STATUS_OK || !active)
+                        auto active = false;
+                        if ((mxlIsFlowActive(session->instance, flow_id.c_str(), &active) != MXL_STATUS_OK) || !active)
                         {
                             break;
                         }
                         mxlSleepForNs(10'000'000);
                         continue;
                     }
-                    mxlWrappedMultiBufferSlice slices{};
+                    auto slices = mxlWrappedMultiBufferSlice{};
                     status = mxlFlowReaderGetSamples(reader, runtime.headIndex, batch, 500'000'000, &slices);
                     if (flow_reader_gone(status))
                     {
                         break;
                     }
-                    if (status == MXL_ERR_TIMEOUT || status == MXL_ERR_OUT_OF_RANGE_TOO_EARLY)
+                    if ((status == MXL_ERR_TIMEOUT) || (status == MXL_ERR_OUT_OF_RANGE_TOO_EARLY))
                     {
                         maybe_log(last_timeout, "audio timeout waiting for samples");
                         continue;
@@ -279,8 +278,8 @@ namespace mxl_nmos_example
                     }
                     last_index = runtime.headIndex;
                     samples += batch;
-                    bool const nonzero = samples_nonzero(slices);
-                    if (samples == batch || samples % (batch * 10) == 0)
+                    auto const nonzero = samples_nonzero(slices);
+                    if ((samples == batch) || ((samples % (batch * 10)) == 0))
                     {
                         std::cout << "audio samples=" << samples << " last_index=" << runtime.headIndex
                                   << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
@@ -307,7 +306,7 @@ namespace mxl_nmos_example
 
         void apply_receiver_state(ConsumerSession* session, ReceiverWorker& worker, std::optional<std::string> const& flow_id)
         {
-            std::lock_guard<std::mutex> lock(worker.mutex);
+            auto const lock = std::scoped_lock{worker.mutex};
             if (!flow_id)
             {
                 worker.flow_id.reset();
@@ -325,13 +324,13 @@ namespace mxl_nmos_example
                 return true;
             }
             auto* session = static_cast<ConsumerSession*>(server->user_data);
-            ReceiverWorker* worker = session->worker_for(name);
+            auto* worker = session->worker_for(name);
             if (worker == nullptr)
             {
                 std::cerr << "unknown receiver " << (name ? name : "") << '\n';
                 return false;
             }
-            std::optional<std::string> flow_id;
+            auto flow_id = std::optional<std::string>{};
             if (transport_file != nullptr)
             {
                 flow_id = flow_id_from_transport_file(transport_file);
@@ -349,24 +348,24 @@ namespace mxl_nmos_example
 
     int run_consumer(Options const& options, DomainIdentity const& identity)
     {
-        std::error_code ec;
+        auto ec = std::error_code{};
         std::filesystem::create_directories(options.domain_path, ec);
 
-        bool is_tmpfs = false;
-        if (mxlIsTmpFs(options.domain_path.c_str(), &is_tmpfs) != MXL_STATUS_OK || !is_tmpfs)
+        auto is_tmpfs = false;
+        if ((mxlIsTmpFs(options.domain_path.c_str(), &is_tmpfs) != MXL_STATUS_OK) || !is_tmpfs)
         {
             std::cerr << "MXL domain path must be on tmpfs (typically under /dev/shm)\n";
             return EXIT_FAILURE;
         }
 
-        ConsumerSession session;
+        auto session = ConsumerSession{};
         session.video.name = kVideoReceiverName;
         session.video.video = true;
         session.audio.name = kAudioReceiverName;
         session.audio.video = false;
 
-        std::string const video_def = video_receiver_flow_def(identity);
-        std::string const audio_def = audio_receiver_flow_def(identity);
+        auto const video_def = video_receiver_flow_def(identity);
+        auto const audio_def = audio_receiver_flow_def(identity);
 
         session.instance = mxlCreateInstance(options.domain_path.c_str(), "{}");
         if (session.instance == nullptr)
@@ -377,7 +376,7 @@ namespace mxl_nmos_example
 
         char const* host_addresses[] = {options.host_address.c_str()};
         char const* functions[] = {"MXL example"};
-        NvNmosAssetConfig asset{};
+        auto asset = NvNmosAssetConfig{};
         asset.manufacturer = "NVIDIA";
         asset.product = "mxl-nmos-c-example";
         asset.instance_id = "consumer";
@@ -390,8 +389,8 @@ namespace mxl_nmos_example
         receivers[1].transport = NVNMOS_TRANSPORT_MXL;
         receivers[1].transport_file = audio_def.c_str();
 
-        std::string const seed = std::string{"mxl-nmos-consumer:"} + std::to_string(options.http_port);
-        NvNmosNodeConfig node{};
+        auto const seed = std::string{"mxl-nmos-consumer:"} + std::to_string(options.http_port);
+        auto node = NvNmosNodeConfig{};
         node.host_addresses = host_addresses;
         node.num_host_addresses = 1;
         node.http_port = options.http_port;

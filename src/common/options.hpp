@@ -25,7 +25,7 @@ namespace mxl_nmos_example
         ok,
         help,
         version,
-        error
+        error,
     };
 
     void print_usage(char const* program);

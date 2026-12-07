@@ -11,7 +11,7 @@ namespace mxl_nmos_example
 {
     int print_versions(char const* node_name)
     {
-        mxlVersionType version{};
+        auto version = mxlVersionType{};
         if (mxlGetVersion(&version) != MXL_STATUS_OK)
         {
             std::cerr << "Unable to query the MXL SDK version\n";

@@ -18,12 +18,12 @@ namespace mxl_nmos_example
     constexpr inline int kToneHertz = 1000;
     constexpr inline int kAudioBatchSamples = 480;
 
-    constexpr inline std::size_t v210_line_stride(int width)
+    constexpr std::size_t v210_line_stride(int width)
     {
         return static_cast<std::size_t>((width + 5) / 6) * 16;
     }
 
-    constexpr inline std::size_t v210_frame_size(int width, int height)
+    constexpr std::size_t v210_frame_size(int width, int height)
     {
         return v210_line_stride(width) * static_cast<std::size_t>(height);
     }

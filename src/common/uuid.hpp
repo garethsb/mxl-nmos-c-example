@@ -4,6 +4,7 @@
 #ifndef MXL_NMOS_EXAMPLE_UUID_HPP
 #define MXL_NMOS_EXAMPLE_UUID_HPP
 
+#include <cstddef>
 #include <string_view>
 
 namespace mxl_nmos_example
@@ -16,9 +17,9 @@ namespace mxl_nmos_example
         {
             return false;
         }
-        for (std::size_t i = 0; i < value.size(); ++i)
+        for (auto i = std::size_t{0}; i < value.size(); ++i)
         {
-            if (i == 8 || i == 13 || i == 18 || i == 23)
+            if ((i == 8) || (i == 13) || (i == 18) || (i == 23))
             {
                 if (value[i] != '-')
                 {
@@ -26,8 +27,8 @@ namespace mxl_nmos_example
                 }
                 continue;
             }
-            char const c = value[i];
-            if ((c < '0' || c > '9') && (c < 'a' || c > 'f'))
+            auto const c = value[i];
+            if (((c < '0') || (c > '9')) && ((c < 'a') || (c > 'f')))
             {
                 return false;
             }

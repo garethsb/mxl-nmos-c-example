@@ -40,17 +40,17 @@ namespace mxl_nmos_example
         void copy_floats_to_channel(mxlMutableWrappedMultiBufferSlice const& slices, std::size_t channel, float const* samples,
             std::size_t sample_count)
         {
-            std::size_t written = 0;
-            for (int fragment = 0; fragment < 2 && written < sample_count; ++fragment)
+            auto written = std::size_t{0};
+            for (auto fragment = 0; (fragment < 2) && (written < sample_count); ++fragment)
             {
                 auto const& part = slices.base.fragments[fragment];
-                if (part.pointer == nullptr || part.size == 0)
+                if ((part.pointer == nullptr) || (part.size == 0))
                 {
                     continue;
                 }
-                auto* destination = static_cast<std::uint8_t*>(part.pointer) + channel * slices.stride;
-                std::size_t const floats = part.size / sizeof(float);
-                std::size_t const n = std::min(floats, sample_count - written);
+                auto* destination = static_cast<std::uint8_t*>(part.pointer) + (channel * slices.stride);
+                auto const floats = part.size / sizeof(float);
+                auto const n = std::min(floats, sample_count - written);
                 std::memcpy(destination, samples + written, n * sizeof(float));
                 written += n;
             }
@@ -101,28 +101,28 @@ namespace mxl_nmos_example
             }
         }
 
-        void video_loop(ProducerSession* session, SenderWorker* worker)
+        void video_loop(ProducerSession const* session, SenderWorker const* worker)
         {
-            mxlFlowWriter writer{};
-            mxlFlowConfigInfo config{};
-            bool created = false;
+            mxlFlowWriter writer = nullptr;
+            auto config = mxlFlowConfigInfo{};
+            auto created = false;
             if (mxlCreateFlowWriter(session->instance, worker->flow_def.c_str(), "{}", &writer, &config, &created) != MXL_STATUS_OK)
             {
                 std::cerr << "failed to create video flow writer\n";
                 return;
             }
-            mxlRational const rate = config.common.grainRate;
+            auto const rate = config.common.grainRate;
             while (!worker->stop.load())
             {
-                std::uint64_t const index = mxlGetCurrentIndex(&rate);
+                auto const index = mxlGetCurrentIndex(&rate);
                 if (index == MXL_UNDEFINED_INDEX)
                 {
                     mxlSleepForNs(1'000'000);
                     continue;
                 }
-                mxlGrainInfo grain{};
+                auto grain = mxlGrainInfo{};
                 std::uint8_t* buffer = nullptr;
-                mxlStatus const status = mxlFlowWriterOpenGrain(writer, index, &grain, &buffer);
+                auto const status = mxlFlowWriterOpenGrain(writer, index, &grain, &buffer);
                 if (status != MXL_STATUS_OK)
                 {
                     mxlSleepForNs(1'000'000);
@@ -135,8 +135,8 @@ namespace mxl_nmos_example
                 {
                     mxlFlowWriterCancelGrain(writer);
                 }
-                std::uint64_t const wait_ns = mxlGetNsUntilIndex(index + 1, &rate);
-                if (wait_ns != MXL_UNDEFINED_INDEX && wait_ns > 0)
+                auto const wait_ns = mxlGetNsUntilIndex(index + 1, &rate);
+                if ((wait_ns != MXL_UNDEFINED_INDEX) && (wait_ns > 0))
                 {
                     mxlSleepForNs(wait_ns);
                 }
@@ -144,22 +144,22 @@ namespace mxl_nmos_example
             mxlReleaseFlowWriter(session->instance, writer);
         }
 
-        void audio_loop(ProducerSession* session, SenderWorker* worker)
+        void audio_loop(ProducerSession const* session, SenderWorker const* worker)
         {
-            mxlFlowWriter writer{};
-            mxlFlowConfigInfo config{};
-            bool created = false;
+            mxlFlowWriter writer = nullptr;
+            auto config = mxlFlowConfigInfo{};
+            auto created = false;
             if (mxlCreateFlowWriter(session->instance, worker->flow_def.c_str(), "{}", &writer, &config, &created) != MXL_STATUS_OK)
             {
                 std::cerr << "failed to create audio flow writer\n";
                 return;
             }
-            mxlRational const rate = config.common.grainRate;
-            std::size_t const batch = static_cast<std::size_t>(kAudioBatchSamples);
-            std::vector<float> samples(batch);
+            auto const rate = config.common.grainRate;
+            auto const batch = static_cast<std::size_t>(kAudioBatchSamples);
+            auto samples = std::vector<float>(batch);
             while (!worker->stop.load())
             {
-                std::uint64_t index = mxlGetCurrentIndex(&rate);
+                auto const index = mxlGetCurrentIndex(&rate);
                 if (index == MXL_UNDEFINED_INDEX)
                 {
                     mxlSleepForNs(1'000'000);
@@ -171,15 +171,15 @@ namespace mxl_nmos_example
                     mxlSleepForNs(1'000'000);
                     continue;
                 }
-                mxlMutableWrappedMultiBufferSlice slices{};
+                auto slices = mxlMutableWrappedMultiBufferSlice{};
                 if (mxlFlowWriterOpenSamples(writer, index, batch, &slices) != MXL_STATUS_OK)
                 {
                     mxlSleepForNs(1'000'000);
                     continue;
                 }
-                std::uint64_t const first = index - batch + 1;
+                auto const first = index - batch + 1;
                 fill_float32_tone(samples.data(), batch, kAudioSampleRate, kToneHertz, first);
-                for (std::size_t ch = 0; ch < slices.count; ++ch)
+                for (auto ch = std::size_t{0}; ch < slices.count; ++ch)
                 {
                     copy_floats_to_channel(slices, ch, samples.data(), batch);
                 }
@@ -187,8 +187,8 @@ namespace mxl_nmos_example
                 {
                     mxlFlowWriterCancelSamples(writer);
                 }
-                std::uint64_t const wait_ns = mxlGetNsUntilIndex(index + batch, &rate);
-                if (wait_ns != MXL_UNDEFINED_INDEX && wait_ns > 0)
+                auto const wait_ns = mxlGetNsUntilIndex(index + batch, &rate);
+                if ((wait_ns != MXL_UNDEFINED_INDEX) && (wait_ns > 0))
                 {
                     mxlSleepForNs(wait_ns);
                 }
@@ -212,8 +212,8 @@ namespace mxl_nmos_example
 
         void apply_sender_state(ProducerSession* session, SenderWorker& worker, bool active)
         {
-            std::lock_guard<std::mutex> lock(worker.mutex);
-            if (active == worker.want_active && worker.thread.joinable() == active)
+            auto const lock = std::scoped_lock{worker.mutex};
+            if ((active == worker.want_active) && (worker.thread.joinable() == active))
             {
                 return;
             }
@@ -235,7 +235,7 @@ namespace mxl_nmos_example
                 return true;
             }
             auto* session = static_cast<ProducerSession*>(server->user_data);
-            SenderWorker* worker = session->worker_for(name);
+            auto* worker = session->worker_for(name);
             if (worker == nullptr)
             {
                 std::cerr << "unknown sender " << (name ? name : "") << '\n';
@@ -250,27 +250,27 @@ namespace mxl_nmos_example
 
     int run_producer(Options const& options, DomainIdentity const& identity)
     {
-        std::error_code ec;
+        auto ec = std::error_code{};
         std::filesystem::create_directories(options.domain_path, ec);
 
-        bool is_tmpfs = false;
-        if (mxlIsTmpFs(options.domain_path.c_str(), &is_tmpfs) != MXL_STATUS_OK || !is_tmpfs)
+        auto is_tmpfs = false;
+        if ((mxlIsTmpFs(options.domain_path.c_str(), &is_tmpfs) != MXL_STATUS_OK) || !is_tmpfs)
         {
             std::cerr << "MXL domain path must be on tmpfs (typically under /dev/shm)\n";
             return EXIT_FAILURE;
         }
 
-        ProducerSession session;
+        auto session = ProducerSession{};
         session.video.name = kVideoSenderName;
         session.video.video = true;
         session.audio.name = kAudioSenderName;
         session.audio.video = false;
 
-        std::string const seed = std::string{"mxl-nmos-producer:"} + std::to_string(options.http_port);
+        auto const seed = std::string{"mxl-nmos-producer:"} + std::to_string(options.http_port);
         char video_flow_id[NVNMOS_ID_LEN]{};
         char audio_flow_id[NVNMOS_ID_LEN]{};
-        std::string const video_flow_name = mxl_flow_id_seed_name(kVideoSenderName);
-        std::string const audio_flow_name = mxl_flow_id_seed_name(kAudioSenderName);
+        auto const video_flow_name = mxl_flow_id_seed_name(kVideoSenderName);
+        auto const audio_flow_name = mxl_flow_id_seed_name(kAudioSenderName);
         if (!nmos_make_flow_id(seed.c_str(), video_flow_name.c_str(), video_flow_id, sizeof video_flow_id) ||
             !nmos_make_flow_id(seed.c_str(), audio_flow_name.c_str(), audio_flow_id, sizeof audio_flow_id))
         {
@@ -289,7 +289,7 @@ namespace mxl_nmos_example
 
         char const* host_addresses[] = {options.host_address.c_str()};
         char const* functions[] = {"MXL example"};
-        NvNmosAssetConfig asset{};
+        auto asset = NvNmosAssetConfig{};
         asset.manufacturer = "NVIDIA";
         asset.product = "mxl-nmos-c-example";
         asset.instance_id = "producer";
@@ -302,7 +302,7 @@ namespace mxl_nmos_example
         senders[1].transport = NVNMOS_TRANSPORT_MXL;
         senders[1].transport_file = session.audio.flow_def.c_str();
 
-        NvNmosNodeConfig node{};
+        auto node = NvNmosNodeConfig{};
         node.host_addresses = host_addresses;
         node.num_host_addresses = 1;
         node.http_port = options.http_port;
