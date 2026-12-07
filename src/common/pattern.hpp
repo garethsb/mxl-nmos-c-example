@@ -16,7 +16,6 @@ namespace mxl_nmos_example
     constexpr inline int kAudioSampleRate = 48000;
     constexpr inline int kAudioChannels = 2;
     constexpr inline int kToneHertz = 1000;
-    constexpr inline int kAudioBatchSamples = 480;
 
     constexpr std::size_t v210_line_stride(int width)
     {

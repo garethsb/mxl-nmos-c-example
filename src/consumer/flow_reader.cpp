@@ -4,12 +4,11 @@
 #include "flow_reader.hpp"
 #include <chrono>
 #include <cstdint>
+#include <algorithm>
 #include <functional>
 #include <iostream>
-#include <optional>
 #include <mxl/flow.h>
 #include <mxl/time.h>
-#include "common/pattern.hpp"
 
 namespace mxl_nmos_example
 {
@@ -66,11 +65,6 @@ namespace mxl_nmos_example
             std::cout.flush();
         }
 
-        bool flow_reader_gone(mxlStatus status)
-        {
-            return (status == MXL_ERR_FLOW_INVALID) || (status == MXL_ERR_INVALID_FLOW_READER) || (status == MXL_ERR_FLOW_NOT_FOUND);
-        }
-
         bool open_flow_reader(mxlInstance instance, std::atomic<bool> const& stop, std::string const& flow_id, mxlFlowReader* reader)
         {
             while (!stop.load())
@@ -87,8 +81,7 @@ namespace mxl_nmos_example
         void video_loop(mxlInstance instance, std::string const& flow_id, std::atomic<bool> const& stop)
         {
             auto grains = std::uint64_t{0};
-            auto last_index = std::optional<std::uint64_t>{};
-            auto last_timeout = std::chrono::steady_clock::time_point{};
+            auto last_error = std::chrono::steady_clock::time_point{};
             while (!stop.load())
             {
                 mxlFlowReader reader = nullptr;
@@ -96,55 +89,48 @@ namespace mxl_nmos_example
                 {
                     return;
                 }
+                auto config = mxlFlowConfigInfo{};
+                if (mxlFlowReaderGetConfigInfo(reader, &config) != MXL_STATUS_OK)
+                {
+                    maybe_log(last_error, "video reader error");
+                    mxlReleaseFlowReader(instance, reader);
+                    mxlSleepForNs(50'000'000);
+                    continue;
+                }
+                auto const rate = config.common.grainRate;
+                auto index = mxlGetCurrentIndex(&rate);
                 while (!stop.load())
                 {
-                    auto runtime = mxlFlowRuntimeInfo{};
-                    auto status = mxlFlowReaderGetRuntimeInfo(reader, &runtime);
-                    if (flow_reader_gone(status))
-                    {
-                        break;
-                    }
-                    if ((status != MXL_STATUS_OK) || (runtime.headIndex == 0))
-                    {
-                        mxlSleepForNs(20'000'000);
-                        continue;
-                    }
-                    if (last_index && (runtime.headIndex == *last_index))
-                    {
-                        auto active = false;
-                        if ((mxlIsFlowActive(instance, flow_id.c_str(), &active) != MXL_STATUS_OK) || !active)
-                        {
-                            break;
-                        }
-                        mxlSleepForNs(20'000'000);
-                        continue;
-                    }
                     auto grain = mxlGrainInfo{};
                     std::uint8_t* payload = nullptr;
-                    status = mxlFlowReaderGetGrain(reader, runtime.headIndex, 500'000'000, &grain, &payload);
-                    if (flow_reader_gone(status))
+                    auto const status = mxlFlowReaderGetGrain(reader, index, mxlGetNsUntilIndex(index + 1, &rate), &grain, &payload);
+                    if (status == MXL_STATUS_OK)
+                    {
+                        if ((grain.flags & MXL_GRAIN_FLAG_INVALID) == 0)
+                        {
+                            ++grains;
+                            auto const nonzero = payload_nonzero(payload, grain.grainSize);
+                            if ((grains == 1) || ((grains % 25) == 0))
+                            {
+                                std::cout << "video grains=" << grains << " last_index=" << grain.index
+                                          << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
+                                std::cout.flush();
+                            }
+                        }
+                        ++index;
+                    }
+                    else if ((status == MXL_ERR_OUT_OF_RANGE_TOO_EARLY) || (status == MXL_ERR_OUT_OF_RANGE_TOO_LATE))
+                    {
+                        index = mxlGetCurrentIndex(&rate);
+                    }
+                    else if (status == MXL_ERR_FLOW_INVALID)
                     {
                         break;
                     }
-                    if (status == MXL_ERR_TIMEOUT)
+                    else
                     {
-                        maybe_log(last_timeout, "video timeout waiting for grain");
-                        continue;
-                    }
-                    if (status != MXL_STATUS_OK)
-                    {
-                        maybe_log(last_timeout, "video reader error");
+                        maybe_log(last_error, "video reader error");
                         mxlSleepForNs(50'000'000);
-                        continue;
-                    }
-                    last_index = runtime.headIndex;
-                    ++grains;
-                    auto const nonzero = payload_nonzero(payload, grain.grainSize);
-                    if ((grains == 1) || ((grains % 25) == 0))
-                    {
-                        std::cout
-                            << "video grains=" << grains << " last_index=" << grain.index << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
-                        std::cout.flush();
                     }
                 }
                 mxlReleaseFlowReader(instance, reader);
@@ -153,10 +139,8 @@ namespace mxl_nmos_example
 
         void audio_loop(mxlInstance instance, std::string const& flow_id, std::atomic<bool> const& stop)
         {
-            auto const batch = static_cast<std::size_t>(kAudioBatchSamples);
             auto samples = std::uint64_t{0};
-            auto last_index = std::optional<std::uint64_t>{};
-            auto last_timeout = std::chrono::steady_clock::time_point{};
+            auto last_error = std::chrono::steady_clock::time_point{};
             while (!stop.load())
             {
                 mxlFlowReader reader = nullptr;
@@ -164,54 +148,46 @@ namespace mxl_nmos_example
                 {
                     return;
                 }
+                auto config = mxlFlowConfigInfo{};
+                if (mxlFlowReaderGetConfigInfo(reader, &config) != MXL_STATUS_OK)
+                {
+                    maybe_log(last_error, "audio reader error");
+                    mxlReleaseFlowReader(instance, reader);
+                    mxlSleepForNs(50'000'000);
+                    continue;
+                }
+                auto const rate = config.common.grainRate;
+                auto const window = std::size_t{std::max(config.common.maxSyncBatchSizeHint, 48U)};
+                // Index is the end of the window.
+                auto index = mxlGetCurrentIndex(&rate);
                 while (!stop.load())
                 {
-                    auto runtime = mxlFlowRuntimeInfo{};
-                    auto status = mxlFlowReaderGetRuntimeInfo(reader, &runtime);
-                    if (flow_reader_gone(status))
-                    {
-                        break;
-                    }
-                    if ((status != MXL_STATUS_OK) || (runtime.headIndex < batch))
-                    {
-                        mxlSleepForNs(10'000'000);
-                        continue;
-                    }
-                    if (last_index && (runtime.headIndex == *last_index))
-                    {
-                        auto active = false;
-                        if ((mxlIsFlowActive(instance, flow_id.c_str(), &active) != MXL_STATUS_OK) || !active)
-                        {
-                            break;
-                        }
-                        mxlSleepForNs(10'000'000);
-                        continue;
-                    }
                     auto slices = mxlWrappedMultiBufferSlice{};
-                    status = mxlFlowReaderGetSamples(reader, runtime.headIndex, batch, 500'000'000, &slices);
-                    if (flow_reader_gone(status))
+                    auto const status = mxlFlowReaderGetSamples(reader, index, window, mxlGetNsUntilIndex(index + window, &rate), &slices);
+                    if (status == MXL_STATUS_OK)
+                    {
+                        samples += window;
+                        auto const nonzero = samples_nonzero(slices);
+                        if ((samples == window) || ((samples % (window * 10)) == 0))
+                        {
+                            std::cout
+                                << "audio samples=" << samples << " last_index=" << index << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
+                            std::cout.flush();
+                        }
+                        index += window;
+                    }
+                    else if ((status == MXL_ERR_OUT_OF_RANGE_TOO_EARLY) || (status == MXL_ERR_OUT_OF_RANGE_TOO_LATE))
+                    {
+                        index = mxlGetCurrentIndex(&rate);
+                    }
+                    else if (status == MXL_ERR_FLOW_INVALID)
                     {
                         break;
                     }
-                    if ((status == MXL_ERR_TIMEOUT) || (status == MXL_ERR_OUT_OF_RANGE_TOO_EARLY))
+                    else
                     {
-                        maybe_log(last_timeout, "audio timeout waiting for samples");
-                        continue;
-                    }
-                    if (status != MXL_STATUS_OK)
-                    {
-                        maybe_log(last_timeout, "audio reader error");
+                        maybe_log(last_error, "audio reader error");
                         mxlSleepForNs(50'000'000);
-                        continue;
-                    }
-                    last_index = runtime.headIndex;
-                    samples += batch;
-                    auto const nonzero = samples_nonzero(slices);
-                    if ((samples == batch) || ((samples % (batch * 10)) == 0))
-                    {
-                        std::cout << "audio samples=" << samples << " last_index=" << runtime.headIndex
-                                  << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
-                        std::cout.flush();
                     }
                 }
                 mxlReleaseFlowReader(instance, reader);

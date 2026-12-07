@@ -47,34 +47,23 @@ namespace mxl_nmos_example
                 return;
             }
             auto const rate = config.common.grainRate;
+            auto index = mxlGetCurrentIndex(&rate);
             while (!stop.load())
             {
-                auto const index = mxlGetCurrentIndex(&rate);
-                if (index == MXL_UNDEFINED_INDEX)
-                {
-                    mxlSleepForNs(1'000'000);
-                    continue;
-                }
                 auto grain = mxlGrainInfo{};
                 std::uint8_t* buffer = nullptr;
-                auto const status = mxlFlowWriterOpenGrain(writer, index, &grain, &buffer);
-                if (status != MXL_STATUS_OK)
+                if (mxlFlowWriterOpenGrain(writer, index, &grain, &buffer) == MXL_STATUS_OK)
                 {
-                    mxlSleepForNs(1'000'000);
-                    continue;
+                    fill_v210_colour_bars(
+                        buffer, grain.grainSize, kVideoWidth, kVideoHeight, static_cast<int>(index % static_cast<std::uint64_t>(kVideoWidth)));
+                    grain.validSlices = grain.totalSlices;
+                    if (mxlFlowWriterCommitGrain(writer, &grain) != MXL_STATUS_OK)
+                    {
+                        mxlFlowWriterCancelGrain(writer);
+                    }
                 }
-                fill_v210_colour_bars(
-                    buffer, grain.grainSize, kVideoWidth, kVideoHeight, static_cast<int>(index % static_cast<std::uint64_t>(kVideoWidth)));
-                grain.validSlices = grain.totalSlices;
-                if (mxlFlowWriterCommitGrain(writer, &grain) != MXL_STATUS_OK)
-                {
-                    mxlFlowWriterCancelGrain(writer);
-                }
-                auto const wait_ns = mxlGetNsUntilIndex(index + 1, &rate);
-                if ((wait_ns != MXL_UNDEFINED_INDEX) && (wait_ns > 0))
-                {
-                    mxlSleepForNs(wait_ns);
-                }
+                ++index;
+                mxlSleepForNs(mxlGetNsUntilIndex(index, &rate));
             }
             mxlReleaseFlowWriter(instance, writer);
         }
@@ -90,43 +79,27 @@ namespace mxl_nmos_example
                 return;
             }
             auto const rate = config.common.grainRate;
-            auto const batch = static_cast<std::size_t>(kAudioBatchSamples);
+            auto const batch = std::size_t{config.common.maxCommitBatchSizeHint};
             auto samples = std::vector<float>(batch);
+            // Index is the end of the batch.
+            auto index = mxlGetCurrentIndex(&rate);
             while (!stop.load())
             {
-                auto const index = mxlGetCurrentIndex(&rate);
-                if (index == MXL_UNDEFINED_INDEX)
-                {
-                    mxlSleepForNs(1'000'000);
-                    continue;
-                }
-                // Index is the end of the batch.
-                if (index < batch)
-                {
-                    mxlSleepForNs(1'000'000);
-                    continue;
-                }
                 auto slices = mxlMutableWrappedMultiBufferSlice{};
-                if (mxlFlowWriterOpenSamples(writer, index, batch, &slices) != MXL_STATUS_OK)
+                if (mxlFlowWriterOpenSamples(writer, index, batch, &slices) == MXL_STATUS_OK)
                 {
-                    mxlSleepForNs(1'000'000);
-                    continue;
+                    fill_float32_tone(samples.data(), batch, kAudioSampleRate, kToneHertz, index - batch + 1);
+                    for (auto ch = std::size_t{0}; ch < slices.count; ++ch)
+                    {
+                        copy_floats_to_channel(slices, ch, samples.data(), batch);
+                    }
+                    if (mxlFlowWriterCommitSamples(writer) != MXL_STATUS_OK)
+                    {
+                        mxlFlowWriterCancelSamples(writer);
+                    }
                 }
-                auto const first = index - batch + 1;
-                fill_float32_tone(samples.data(), batch, kAudioSampleRate, kToneHertz, first);
-                for (auto ch = std::size_t{0}; ch < slices.count; ++ch)
-                {
-                    copy_floats_to_channel(slices, ch, samples.data(), batch);
-                }
-                if (mxlFlowWriterCommitSamples(writer) != MXL_STATUS_OK)
-                {
-                    mxlFlowWriterCancelSamples(writer);
-                }
-                auto const wait_ns = mxlGetNsUntilIndex(index + batch, &rate);
-                if ((wait_ns != MXL_UNDEFINED_INDEX) && (wait_ns > 0))
-                {
-                    mxlSleepForNs(wait_ns);
-                }
+                index += batch;
+                mxlSleepForNs(mxlGetNsUntilIndex(index, &rate));
             }
             mxlReleaseFlowWriter(instance, writer);
         }
