@@ -62,7 +62,10 @@ find_package(Threads REQUIRED)
 add_executable(mxl-nmos-producer
     src/producer/main.cpp
     src/producer/producer.cpp
+    src/producer/flow_writer.cpp
     src/common/app.cpp
+    src/common/nmos_node.cpp
+    src/common/shutdown.cpp
 )
 target_link_libraries(mxl-nmos-producer
     PRIVATE
@@ -75,7 +78,10 @@ target_link_libraries(mxl-nmos-producer
 add_executable(mxl-nmos-consumer
     src/consumer/main.cpp
     src/consumer/consumer.cpp
+    src/consumer/flow_reader.cpp
     src/common/app.cpp
+    src/common/nmos_node.cpp
+    src/common/shutdown.cpp
 )
 target_link_libraries(mxl-nmos-consumer
     PRIVATE
