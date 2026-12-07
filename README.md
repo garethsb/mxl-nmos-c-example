@@ -110,3 +110,13 @@ export LD_LIBRARY_PATH="$PWD/.prefix/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 ctest --test-dir build --output-on-failure
 ./scripts/smoke.sh
 ```
+
+## Formatting
+
+The C++ code follows the MXL SDK's `.clang-format`. CI checks it with
+clang-format 19, the version that the MXL SDK's CI uses, because other versions
+format some code differently:
+
+```sh
+git ls-files '*.hpp' '*.cpp' | xargs clang-format-19 --dry-run --Werror
+```

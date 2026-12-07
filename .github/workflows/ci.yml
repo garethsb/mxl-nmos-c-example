@@ -36,6 +36,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends shellcheck
           shellcheck scripts/*.sh
 
+  format-check:
+    name: C++ formatting
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      # clang-format versions format some code differently, so use the
+      # version that the MXL SDK's CI uses.
+      - name: Check C++ formatting
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-19
+          git ls-files '*.hpp' '*.cpp' | xargs clang-format-19 --dry-run --Werror
+
   build:
     name: Bootstrap, build and run
     runs-on: ubuntu-24.04
