@@ -9,6 +9,7 @@
 #include <iostream>
 #include <memory>
 #include <utility>
+#include <mxl/dataformat.h>
 #include <mxl/flow.h>
 #include <mxl/time.h>
 #include "common/shutdown.hpp"
@@ -80,6 +81,17 @@ namespace mxl_nmos_example
             return status;
         }
 
+        // Check that a flow has the data format that the reader needs, and print an error if not.
+        bool has_format(mxlFlowConfigInfo const& config, bool video, std::string const& flow_id)
+        {
+            if (config.common.format == (video ? MXL_DATA_FORMAT_VIDEO : MXL_DATA_FORMAT_AUDIO))
+            {
+                return true;
+            }
+            std::cerr << "flow " << flow_id << " is not " << (video ? "a video" : "an audio") << " flow\n";
+            return false;
+        }
+
         // Wait for the writer to create the flow again.
         bool reopen_flow_reader(mxlInstance instance, std::atomic<bool> const& stop, std::string const& flow_id, FlowReaderPtr& reader)
         {
@@ -109,6 +121,12 @@ namespace mxl_nmos_example
                 {
                     std::cerr << "failed to get video flow config: status " << status << '\n';
                     request_shutdown(EXIT_FAILURE);
+                    return;
+                }
+                // The writer can replace the flow with one of another format. Stop only this reader, so that the other receiver keeps
+                // working.
+                if (!has_format(config, true, flow_id))
+                {
                     return;
                 }
                 // Start at the index for the current time, then ask for each grain in turn.
@@ -174,6 +192,12 @@ namespace mxl_nmos_example
                 {
                     std::cerr << "failed to get audio flow config: status " << status << '\n';
                     request_shutdown(EXIT_FAILURE);
+                    return;
+                }
+                // The writer can replace the flow with one of another format. Stop only this reader, so that the other receiver keeps
+                // working.
+                if (!has_format(config, false, flow_id))
+                {
                     return;
                 }
                 auto const rate = config.common.grainRate;
@@ -242,6 +266,18 @@ namespace mxl_nmos_example
         if (status != MXL_STATUS_OK)
         {
             std::cerr << "failed to open " << (video_ ? "video" : "audio") << " flow " << flow_id << ": status " << status << '\n';
+            return false;
+        }
+        auto config = mxlFlowConfigInfo{};
+        auto const config_status = mxlFlowReaderGetConfigInfo(reader.get(), &config);
+        if (config_status != MXL_STATUS_OK)
+        {
+            std::cerr << "failed to get " << (video_ ? "video" : "audio") << " flow config: status " << config_status << '\n';
+            return false;
+        }
+        // A controller can connect any flow id.
+        if (!has_format(config, video_, flow_id))
+        {
             return false;
         }
         stop_.store(false);

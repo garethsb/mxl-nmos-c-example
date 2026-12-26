@@ -79,9 +79,9 @@ Then connect the consumer Receivers to the producer Senders:
 ./scripts/connect.sh http://127.0.0.1:18080 http://127.0.0.1:18081
 ```
 
-The flow must exist when a Receiver is connected. If the consumer cannot open it, an
-immediate activation fails with HTTP status 500, and the controller must activate the
-Receiver again once the flow exists.
+The flow must exist when a Receiver is connected. If the consumer cannot open it, or if
+its format does not match the Receiver, an immediate activation fails with HTTP status
+500, and the controller must activate the Receiver again with a flow that it can read.
 
 The consumer prints `video grains=` and `audio samples=` once media is flowing.
 That should appear within a few seconds of a successful connect after the build.

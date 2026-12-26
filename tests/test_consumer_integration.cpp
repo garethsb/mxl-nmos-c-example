@@ -357,6 +357,23 @@ int main()
     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     EXPECT(count_needle(consumer_log, "video grains=") > video_after_failure);
 
+    // Activation must fail for a flow of the wrong format, and the consumer must keep running.
+    EXPECT(http_patch("127.0.0.1", consumer_port, staged(video_rx), connect_json(audio_flow_id.c_str()), status, body));
+    EXPECT(status == 500);
+    EXPECT(http_patch("127.0.0.1", consumer_port, staged(audio_rx), connect_json(video_flow_id.c_str()), status, body));
+    EXPECT(status == 500);
+    EXPECT(wait_log(consumer_log, "is not a video flow"));
+    EXPECT(wait_log(consumer_log, "is not an audio flow"));
+    auto const video_before_reconnect = count_needle(consumer_log, "video grains=");
+    auto const audio_before_reconnect = count_needle(consumer_log, "audio samples=");
+    EXPECT(http_patch("127.0.0.1", consumer_port, staged(video_rx), connect_json(video_flow_id.c_str()), status, body));
+    EXPECT((status == 200) || (status == 202));
+    EXPECT(http_patch("127.0.0.1", consumer_port, staged(audio_rx), connect_json(audio_flow_id.c_str()), status, body));
+    EXPECT((status == 200) || (status == 202));
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+    EXPECT(count_needle(consumer_log, "video grains=") > video_before_reconnect);
+    EXPECT(count_needle(consumer_log, "audio samples=") > audio_before_reconnect);
+
     EXPECT(producer.interrupt_and_wait() == 0);
     EXPECT(consumer.interrupt_and_wait() == 0);
 
