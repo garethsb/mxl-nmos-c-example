@@ -31,6 +31,8 @@ namespace mxl_nmos_example
             }
         };
 
+        using FlowWriterPtr = std::unique_ptr<mxlFlowWriter_t, FlowWriterDeleter>;
+
         void copy_floats_to_channel(mxlMutableWrappedMultiBufferSlice const& slices, std::size_t channel, float const* samples,
             std::size_t sample_count)
         {
@@ -50,18 +52,8 @@ namespace mxl_nmos_example
             }
         }
 
-        void video_loop(mxlInstance instance, std::string const& flow_def, std::atomic<bool> const& stop)
+        void video_loop(FlowWriterPtr writer, mxlFlowConfigInfo config, std::atomic<bool> const& stop)
         {
-            mxlFlowWriter handle = nullptr;
-            auto config = mxlFlowConfigInfo{};
-            auto created = false;
-            if (mxlCreateFlowWriter(instance, flow_def.c_str(), "{}", &handle, &config, &created) != MXL_STATUS_OK)
-            {
-                std::cerr << "failed to create video flow writer\n";
-                request_shutdown(EXIT_FAILURE);
-                return;
-            }
-            auto const writer = std::unique_ptr<mxlFlowWriter_t, FlowWriterDeleter>{handle, FlowWriterDeleter{instance}};
             // Start at the index for the current time, then keep a count of our own, so that a late wake-up does not skip a grain.
             auto const rate = config.common.grainRate;
             auto index = mxlGetCurrentIndex(&rate);
@@ -93,18 +85,8 @@ namespace mxl_nmos_example
             }
         }
 
-        void audio_loop(mxlInstance instance, std::string const& flow_def, std::atomic<bool> const& stop)
+        void audio_loop(FlowWriterPtr writer, mxlFlowConfigInfo config, std::atomic<bool> const& stop)
         {
-            mxlFlowWriter handle = nullptr;
-            auto config = mxlFlowConfigInfo{};
-            auto created = false;
-            if (mxlCreateFlowWriter(instance, flow_def.c_str(), "{}", &handle, &config, &created) != MXL_STATUS_OK)
-            {
-                std::cerr << "failed to create audio flow writer\n";
-                request_shutdown(EXIT_FAILURE);
-                return;
-            }
-            auto const writer = std::unique_ptr<mxlFlowWriter_t, FlowWriterDeleter>{handle, FlowWriterDeleter{instance}};
             auto const rate = config.common.grainRate;
             // Commit the batch size that the flow configuration suggests.
             auto const batch = std::size_t{config.common.maxCommitBatchSizeHint};
@@ -151,15 +133,27 @@ namespace mxl_nmos_example
         stop();
     }
 
-    void FlowWriterThread::start()
+    bool FlowWriterThread::start()
     {
         auto const lock = std::scoped_lock{mutex_};
         if (thread_.joinable())
         {
-            return;
+            return true;
         }
+        // Create the writer on the calling thread, so that the caller knows whether the flow exists.
+        mxlFlowWriter handle = nullptr;
+        auto config = mxlFlowConfigInfo{};
+        auto created = false;
+        auto const status = mxlCreateFlowWriter(instance_, flow_def_.c_str(), "{}", &handle, &config, &created);
+        if (status != MXL_STATUS_OK)
+        {
+            std::cerr << "failed to create " << (video_ ? "video" : "audio") << " flow writer: status " << status << '\n';
+            return false;
+        }
+        auto writer = FlowWriterPtr{handle, FlowWriterDeleter{instance_}};
         stop_.store(false);
-        thread_ = std::thread(video_ ? video_loop : audio_loop, instance_, std::cref(flow_def_), std::cref(stop_));
+        thread_ = std::thread(video_ ? video_loop : audio_loop, std::move(writer), config, std::cref(stop_));
+        return true;
     }
 
     void FlowWriterThread::stop()

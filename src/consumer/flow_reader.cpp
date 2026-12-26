@@ -8,6 +8,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <utility>
 #include <mxl/flow.h>
 #include <mxl/time.h>
 #include "common/shutdown.hpp"
@@ -26,6 +27,8 @@ namespace mxl_nmos_example
                 mxlReleaseFlowReader(instance, reader);
             }
         };
+
+        using FlowReaderPtr = std::unique_ptr<mxlFlowReader_t, FlowReaderDeleter>;
 
         bool payload_nonzero(std::uint8_t const* data, std::uint32_t size)
         {
@@ -66,11 +69,23 @@ namespace mxl_nmos_example
             return false;
         }
 
-        bool open_flow_reader(mxlInstance instance, std::atomic<bool> const& stop, std::string const& flow_id, mxlFlowReader* reader)
+        mxlStatus open_flow_reader(mxlInstance instance, std::string const& flow_id, FlowReaderPtr& reader)
+        {
+            mxlFlowReader handle = nullptr;
+            auto const status = mxlCreateFlowReader(instance, flow_id.c_str(), "{}", &handle);
+            if (status == MXL_STATUS_OK)
+            {
+                reader = FlowReaderPtr{handle, FlowReaderDeleter{instance}};
+            }
+            return status;
+        }
+
+        // Wait for the writer to create the flow again.
+        bool reopen_flow_reader(mxlInstance instance, std::atomic<bool> const& stop, std::string const& flow_id, FlowReaderPtr& reader)
         {
             while (!stop.load())
             {
-                if (mxlCreateFlowReader(instance, flow_id.c_str(), "{}", reader) == MXL_STATUS_OK)
+                if (open_flow_reader(instance, flow_id, reader) == MXL_STATUS_OK)
                 {
                     return true;
                 }
@@ -79,17 +94,15 @@ namespace mxl_nmos_example
             return false;
         }
 
-        void video_loop(mxlInstance instance, std::string const& flow_id, std::atomic<bool> const& stop)
+        void video_loop(FlowReaderPtr reader, mxlInstance instance, std::string const& flow_id, std::atomic<bool> const& stop)
         {
             auto grains = std::uint64_t{0};
             while (!stop.load())
             {
-                mxlFlowReader handle = nullptr;
-                if (!open_flow_reader(instance, stop, flow_id, &handle))
+                if ((reader == nullptr) && !reopen_flow_reader(instance, stop, flow_id, reader))
                 {
                     return;
                 }
-                auto const reader = std::unique_ptr<mxlFlowReader_t, FlowReaderDeleter>{handle, FlowReaderDeleter{instance}};
                 auto config = mxlFlowConfigInfo{};
                 auto status = mxlFlowReaderGetConfigInfo(reader.get(), &config);
                 if (status != MXL_STATUS_OK)
@@ -133,6 +146,7 @@ namespace mxl_nmos_example
                     else if (status == MXL_ERR_FLOW_INVALID)
                     {
                         // The writer has replaced the flow, for example after a restart. Open a new reader.
+                        reader.reset();
                         break;
                     }
                     else
@@ -145,17 +159,15 @@ namespace mxl_nmos_example
             }
         }
 
-        void audio_loop(mxlInstance instance, std::string const& flow_id, std::atomic<bool> const& stop)
+        void audio_loop(FlowReaderPtr reader, mxlInstance instance, std::string const& flow_id, std::atomic<bool> const& stop)
         {
             auto samples = std::uint64_t{0};
             while (!stop.load())
             {
-                mxlFlowReader handle = nullptr;
-                if (!open_flow_reader(instance, stop, flow_id, &handle))
+                if ((reader == nullptr) && !reopen_flow_reader(instance, stop, flow_id, reader))
                 {
                     return;
                 }
-                auto const reader = std::unique_ptr<mxlFlowReader_t, FlowReaderDeleter>{handle, FlowReaderDeleter{instance}};
                 auto config = mxlFlowConfigInfo{};
                 auto status = mxlFlowReaderGetConfigInfo(reader.get(), &config);
                 if (status != MXL_STATUS_OK)
@@ -192,6 +204,7 @@ namespace mxl_nmos_example
                     }
                     else if (status == MXL_ERR_FLOW_INVALID)
                     {
+                        reader.reset();
                         break;
                     }
                     else
@@ -215,7 +228,7 @@ namespace mxl_nmos_example
         stop();
     }
 
-    void FlowReaderThread::start(std::string const& flow_id)
+    bool FlowReaderThread::start(std::string const& flow_id)
     {
         auto const lock = std::scoped_lock{mutex_};
         stop_.store(true);
@@ -223,8 +236,17 @@ namespace mxl_nmos_example
         {
             thread_.join();
         }
+        // Open the reader on the calling thread, so that the caller knows whether the flow can be read.
+        auto reader = FlowReaderPtr{nullptr, FlowReaderDeleter{instance_}};
+        auto const status = open_flow_reader(instance_, flow_id, reader);
+        if (status != MXL_STATUS_OK)
+        {
+            std::cerr << "failed to open " << (video_ ? "video" : "audio") << " flow " << flow_id << ": status " << status << '\n';
+            return false;
+        }
         stop_.store(false);
-        thread_ = std::thread(video_ ? video_loop : audio_loop, instance_, flow_id, std::cref(stop_));
+        thread_ = std::thread(video_ ? video_loop : audio_loop, std::move(reader), instance_, flow_id, std::cref(stop_));
+        return true;
     }
 
     void FlowReaderThread::stop()
