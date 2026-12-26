@@ -307,6 +307,24 @@ int main()
     }
     EXPECT(grains >= 10);
 
+    // Stop the process for longer than the ring buffer holds. The writer must skip the missed grains instead of writing them all.
+    if (saw_head)
+    {
+        kill(pid, SIGSTOP);
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        auto runtime = mxlFlowRuntimeInfo{};
+        EXPECT(mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK);
+        auto const stopped = runtime.headIndex;
+        kill(pid, SIGCONT);
+        // The process can commit one grain that it had already opened. Look for the first head after that.
+        for (int i = 0; (i < 2000) && (runtime.headIndex <= (stopped + 1)); ++i)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            EXPECT(mxlFlowReaderGetRuntimeInfo(reader, &runtime) == MXL_STATUS_OK);
+        }
+        EXPECT(runtime.headIndex > (stopped + 10));
+    }
+
     auto const seed = producer_seed_for(port);
     char sender_id[NVNMOS_ID_LEN]{};
     EXPECT(nmos_make_sender_id(seed.c_str(), mxl_nmos_example::kVideoSenderName, sender_id, sizeof sender_id));

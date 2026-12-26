@@ -50,6 +50,19 @@ namespace mxl_nmos_example
             }
         }
 
+        // Get the index to write next. A writer that is behind catches up, unless that needs a burst of more than max_burst grains or
+        // samples. Then it skips to the current index. MXL marks the skipped grains invalid and sets the skipped samples to 0.
+        std::uint64_t limit_burst(std::uint64_t index, std::uint64_t batch, std::uint64_t max_burst, mxlRational const& rate)
+        {
+            auto const current = mxlGetCurrentIndex(&rate);
+            if ((current > index) && ((current - index + batch) > max_burst))
+            {
+                std::cerr << "writer is " << (current - index) << " indices behind, skipping to the current index\n";
+                return current;
+            }
+            return index;
+        }
+
         void video_loop(mxlInstance instance, std::string const& flow_def, std::atomic<bool> const& stop)
         {
             mxlFlowWriter handle = nullptr;
@@ -64,6 +77,8 @@ namespace mxl_nmos_example
             auto const writer = std::unique_ptr<mxlFlowWriter_t, FlowWriterDeleter>{handle, FlowWriterDeleter{instance}};
             // Start at the index for the current time, then keep a count of our own, so that a late wake-up does not skip a grain.
             auto const rate = config.common.grainRate;
+            // The MXL timing model advises writers not to write more than half of the ring buffer in a burst.
+            auto const max_burst = std::uint64_t{config.discrete.grainCount / 2};
             auto index = mxlGetCurrentIndex(&rate);
             while (!stop.load())
             {
@@ -90,6 +105,7 @@ namespace mxl_nmos_example
                 // Sleep until the next grain is due. mxlGetNsUntilIndex returns 0 when the writer is behind, so it catches up.
                 ++index;
                 mxlSleepForNs(mxlGetNsUntilIndex(index, &rate));
+                index = limit_burst(index, 1, max_burst, rate);
             }
         }
 
@@ -108,6 +124,7 @@ namespace mxl_nmos_example
             auto const rate = config.common.grainRate;
             // Commit the batch size that the flow configuration suggests.
             auto const batch = std::size_t{config.common.maxCommitBatchSizeHint};
+            auto const max_burst = std::uint64_t{config.continuous.bufferLength / 2};
             auto samples = std::vector<float>(batch);
             // For continuous flows, the index passed to MXL is the last sample of the batch.
             auto index = mxlGetCurrentIndex(&rate);
@@ -136,6 +153,7 @@ namespace mxl_nmos_example
                 }
                 index += batch;
                 mxlSleepForNs(mxlGetNsUntilIndex(index, &rate));
+                index = limit_burst(index, batch, max_burst, rate);
             }
         }
     }
