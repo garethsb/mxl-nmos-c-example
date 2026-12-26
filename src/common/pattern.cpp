@@ -83,9 +83,12 @@ namespace mxl_nmos_example
             return;
         }
         auto const step = 2.0 * 3.14159265358979323846 * static_cast<double>(tone_hertz) / static_cast<double>(sample_rate);
+        // The tone repeats every second. An index since the epoch is too large for an accurate phase in a double, so use the index
+        // within the second.
+        auto const first = first_sample_index % static_cast<std::uint64_t>(sample_rate);
         for (auto i = std::size_t{0}; i < sample_count; ++i)
         {
-            destination[i] = static_cast<float>(std::sin(step * static_cast<double>(first_sample_index + i)));
+            destination[i] = static_cast<float>(std::sin(step * static_cast<double>(first + i)));
         }
     }
 }
