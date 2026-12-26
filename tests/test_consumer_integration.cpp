@@ -348,6 +348,16 @@ int main()
     EXPECT(http_patch("127.0.0.1", consumer_port, staged(video_rx), connect_json(video_flow_id.c_str()), status, body));
     EXPECT(wait_log(consumer_log, "video grains="));
 
+    // The consumer must print once why it cannot open a missing flow, then read an existing flow when it is connected again.
+    EXPECT(http_patch("127.0.0.1", consumer_port, staged(video_rx), connect_json("00000000-0000-4000-8000-000000000000"), status, body));
+    EXPECT(wait_log(consumer_log, "cannot open flow 00000000-0000-4000-8000-000000000000: MXL_ERR_FLOW_NOT_FOUND"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    EXPECT(count_needle(consumer_log, "cannot open flow 00000000-0000-4000-8000-000000000000") == 1);
+    auto const video_before_reconnect = count_needle(consumer_log, "video grains=");
+    EXPECT(http_patch("127.0.0.1", consumer_port, staged(video_rx), connect_json(video_flow_id.c_str()), status, body));
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+    EXPECT(count_needle(consumer_log, "video grains=") > video_before_reconnect);
+
     EXPECT(producer.interrupt_and_wait() == 0);
     EXPECT(consumer.interrupt_and_wait() == 0);
 
