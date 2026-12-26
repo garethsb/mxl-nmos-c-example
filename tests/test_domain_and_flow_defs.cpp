@@ -208,6 +208,12 @@ namespace
         auto const parsed_id = mxl_nmos_example::flow_id_from_transport_file(video_null);
         EXPECT(parsed_id.has_value() && (*parsed_id == kUuidA));
         EXPECT(!mxl_nmos_example::flow_id_from_transport_file(video_rx).has_value());
+
+        EXPECT(mxl_nmos_example::domain_id_from_transport_file(video_id) == kUuidA);
+        EXPECT(!mxl_nmos_example::domain_id_from_transport_file(video_null).has_value());
+        EXPECT(!mxl_nmos_example::domain_id_from_transport_file("{}").has_value());
+        EXPECT(!mxl_nmos_example::domain_id_from_transport_file("[]").has_value());
+        EXPECT(!mxl_nmos_example::domain_id_from_transport_file("not json").has_value());
     }
 
     void test_options()

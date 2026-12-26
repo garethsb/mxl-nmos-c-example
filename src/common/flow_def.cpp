@@ -182,6 +182,26 @@ namespace mxl_nmos_example
         return id;
     }
 
+    std::optional<std::string> domain_id_from_transport_file(std::string const& json)
+    {
+        auto document = picojson::value{};
+        if (!picojson::parse(document, json).empty() || !document.is<picojson::object>())
+        {
+            return std::nullopt;
+        }
+        auto const& tags_value = document.get("tags");
+        if (!tags_value.is<picojson::object>())
+        {
+            return std::nullopt;
+        }
+        auto const& ids = tags_value.get("urn:x-nvnmos:tag:mxl-domain-id");
+        if (!ids.is<picojson::array>() || !ids.get(0).is<std::string>() || ids.get(0).get<std::string>().empty())
+        {
+            return std::nullopt;
+        }
+        return ids.get(0).get<std::string>();
+    }
+
     bool transport_file_is_usable(std::string const& json, bool sender, bool video, std::string& error)
     {
         auto document = picojson::value{};
