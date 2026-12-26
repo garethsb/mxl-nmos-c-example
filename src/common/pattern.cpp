@@ -17,15 +17,15 @@ namespace mxl_nmos_example
             std::uint16_t cr;
         };
 
-        // 75% colour bars in 10-bit studio range (black 64, white 940, chroma 512).
+        // 75% BT.709 colour bars in 10-bit studio range (black 64, white 940, chroma 512).
         Ycbcr const kBars[8] = {
             {721, 512, 512},
-            {646, 176, 567},
-            {525, 625, 176},
-            {450, 289, 231},
-            {335, 735, 793},
-            {260, 399, 848},
-            {139, 848, 457},
+            {674, 176, 543},
+            {581, 589, 176},
+            {534, 253, 207},
+            {251, 771, 817},
+            {204, 435, 848},
+            {111, 848, 481},
             {64,  512, 512},
         };
 
