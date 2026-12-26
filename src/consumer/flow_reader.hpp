@@ -14,7 +14,8 @@ namespace mxl_nmos_example
 {
     /**
      * A thread that reads an MXL flow and prints progress. It waits for the flow to exist, and opens a new flow reader when the
-     * writer replaces the flow. An unexpected MXL status requests a shutdown with EXIT_FAILURE.
+     * writer replaces the flow. It prints why a flow cannot be opened, and stops if trying again would not help. An unexpected MXL status requests a
+     * shutdown with EXIT_FAILURE.
      */
     class FlowReaderThread
     {

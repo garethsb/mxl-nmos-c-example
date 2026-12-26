@@ -76,6 +76,13 @@ namespace mxl_nmos_example
     std::optional<std::string> flow_id_from_transport_file(std::string const& json);
 
     /**
+     * Get the MXL domain id from a transport file.
+     * \param[in] json The transport file.
+     * \return The value of the urn:x-nvnmos:tag:mxl-domain-id tag, or empty if it is missing or empty.
+     */
+    std::optional<std::string> domain_id_from_transport_file(std::string const& json);
+
+    /**
      * Get the value of the urn:x-nvnmos:tag:mxl-domain-id tag.
      * \param[in] domain The domain identity.
      * \return The domain id, or an empty string when the domain has no id.

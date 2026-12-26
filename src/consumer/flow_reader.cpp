@@ -10,6 +10,7 @@
 #include <memory>
 #include <mxl/flow.h>
 #include <mxl/time.h>
+#include "common/mxl_status.hpp"
 #include "common/shutdown.hpp"
 
 namespace mxl_nmos_example
@@ -66,15 +67,30 @@ namespace mxl_nmos_example
             return false;
         }
 
+        // Wait for the flow to exist. Print the first failure, and again only when the status changes.
         bool open_flow_reader(mxlInstance instance, std::atomic<bool> const& stop, std::string const& flow_id, mxlFlowReader* reader)
         {
+            auto last_status = MXL_STATUS_OK;
             while (!stop.load())
             {
-                if (mxlCreateFlowReader(instance, flow_id.c_str(), "{}", reader) == MXL_STATUS_OK)
+                auto const status = mxlCreateFlowReader(instance, flow_id.c_str(), "{}", reader);
+                if (status == MXL_STATUS_OK)
                 {
                     return true;
                 }
-                mxlSleepForNs(50'000'000);
+                // Trying again does not help with these.
+                if ((status == MXL_ERR_INVALID_ARG) || (status == MXL_ERR_PERMISSION_DENIED) || (status == MXL_ERR_UNSUPPORTED_OPERATION))
+                {
+                    std::cerr << "cannot open flow " << flow_id << ": " << status_name(status) << "; reader stopped\n";
+                    return false;
+                }
+                if (status != last_status)
+                {
+                    std::cerr << "cannot open flow " << flow_id << ": " << status_name(status) << "; trying again\n";
+                    last_status = status;
+                }
+                // The MXL SDK logs every failure except a missing flow, so try less often for those.
+                mxlSleepForNs((status == MXL_ERR_FLOW_NOT_FOUND) ? 50'000'000 : 500'000'000);
             }
             return false;
         }
@@ -94,7 +110,7 @@ namespace mxl_nmos_example
                 auto status = mxlFlowReaderGetConfigInfo(reader.get(), &config);
                 if (status != MXL_STATUS_OK)
                 {
-                    std::cerr << "failed to get video flow config: status " << status << '\n';
+                    std::cerr << "failed to get video flow config: " << status_name(status) << '\n';
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }
@@ -137,7 +153,7 @@ namespace mxl_nmos_example
                     }
                     else
                     {
-                        std::cerr << "failed to read video grain: status " << status << '\n';
+                        std::cerr << "failed to read video grain: " << status_name(status) << '\n';
                         request_shutdown(EXIT_FAILURE);
                         return;
                     }
@@ -160,7 +176,7 @@ namespace mxl_nmos_example
                 auto status = mxlFlowReaderGetConfigInfo(reader.get(), &config);
                 if (status != MXL_STATUS_OK)
                 {
-                    std::cerr << "failed to get audio flow config: status " << status << '\n';
+                    std::cerr << "failed to get audio flow config: " << status_name(status) << '\n';
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }
@@ -196,7 +212,7 @@ namespace mxl_nmos_example
                     }
                     else
                     {
-                        std::cerr << "failed to read audio samples: status " << status << '\n';
+                        std::cerr << "failed to read audio samples: " << status_name(status) << '\n';
                         request_shutdown(EXIT_FAILURE);
                         return;
                     }

@@ -78,6 +78,13 @@ namespace mxl_nmos_example
                     std::cout << receiver << " enabled without a flow id; stopping reader\n";
                     std::cout.flush();
                 }
+                // The consumer reads only its own domain, so a flow in another domain looks like a missing flow.
+                auto const domain_id = domain_id_from_transport_file(transport_file);
+                if (domain_id && (domain_id != identity.id))
+                {
+                    std::cerr << receiver << " activated for MXL domain " << *domain_id << ", but the domain id of this consumer is "
+                              << identity.id.value_or("not known") << '\n';
+                }
             }
             if (flow_id)
             {
