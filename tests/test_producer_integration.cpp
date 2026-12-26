@@ -340,6 +340,16 @@ int main()
     }
     EXPECT(inactive);
 
+    // The producer cannot create the flow again in a read-only domain, so activation must fail without stopping the process.
+    // Root ignores the directory permissions, so this check needs an unprivileged user.
+    if (geteuid() != 0)
+    {
+        fs::permissions(domain_path, fs::perms::owner_read | fs::perms::owner_exec);
+        EXPECT(http_patch("127.0.0.1", port, staged, enable, patch_status, patch_body));
+        EXPECT(patch_status == 500);
+        fs::permissions(domain_path, fs::perms::owner_all);
+    }
+
     EXPECT(http_patch("127.0.0.1", port, staged, enable, patch_status, patch_body));
     EXPECT((patch_status == 200) || (patch_status == 202));
 

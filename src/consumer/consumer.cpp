@@ -81,12 +81,10 @@ namespace mxl_nmos_example
             }
             if (flow_id)
             {
-                reader->start(*flow_id);
+                // NvNmos answers the controller with an error if this returns false.
+                return reader->start(*flow_id);
             }
-            else
-            {
-                reader->stop();
-            }
+            reader->stop();
             return true;
         };
 
