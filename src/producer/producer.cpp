@@ -79,7 +79,11 @@ namespace mxl_nmos_example
             }
             if (transport_file != nullptr)
             {
-                writer->start();
+                // NvNmos answers the controller with an error if this returns false.
+                if (!writer->start())
+                {
+                    return false;
+                }
             }
             else
             {
@@ -90,6 +94,12 @@ namespace mxl_nmos_example
             return true;
         };
 
+        // Start writing before the Node exists, so that the flows can be read as soon as a controller can see the senders.
+        if (!video_writer.start() || !audio_writer.start())
+        {
+            return EXIT_FAILURE;
+        }
+
         auto node = NmosNode{};
         if (!node.start(settings))
         {
@@ -97,9 +107,7 @@ namespace mxl_nmos_example
             return EXIT_FAILURE;
         }
 
-        // Start writing, then report to NvNmos that the senders are active.
-        video_writer.start();
-        audio_writer.start();
+        // The writers are already running, so report to NvNmos that the senders are active.
         if (!node.activate_sender(kVideoSenderName, video_flow_def) || !node.activate_sender(kAudioSenderName, audio_flow_def))
         {
             std::cerr << "failed to report sender activation\n";

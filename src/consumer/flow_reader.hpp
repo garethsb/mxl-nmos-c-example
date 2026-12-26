@@ -13,8 +13,8 @@
 namespace mxl_nmos_example
 {
     /**
-     * A thread that reads an MXL flow and prints progress. It waits for the flow to exist, and opens a new flow reader when the
-     * writer replaces the flow. An unexpected MXL status requests a shutdown with EXIT_FAILURE.
+     * A thread that reads an MXL flow and prints progress. It opens a new flow reader when the writer replaces the flow, and waits
+     * if the flow does not exist at that time. An unexpected MXL status requests a shutdown with EXIT_FAILURE.
      */
     class FlowReaderThread
     {
@@ -31,10 +31,11 @@ namespace mxl_nmos_example
         ~FlowReaderThread();
 
         /**
-         * Start reading a flow, after stopping any thread that is already running.
+         * Open a flow and start reading it, after stopping any thread that is already running.
          * \param[in] flow_id The MXL flow id.
+         * \return false if the flow could not be opened, for example because it does not exist. No thread runs in that case.
          */
-        void start(std::string const& flow_id);
+        bool start(std::string const& flow_id);
 
         /** Stop the thread and wait for it to release the flow reader. */
         void stop();

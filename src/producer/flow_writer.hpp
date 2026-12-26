@@ -31,8 +31,11 @@ namespace mxl_nmos_example
         /** Stop the thread. */
         ~FlowWriterThread();
 
-        /** Start the thread, unless it is already running. */
-        void start();
+        /**
+         * Create the flow writer and start the thread, unless it is already running.
+         * \return false if the flow writer could not be created.
+         */
+        bool start();
 
         /** Stop the thread and wait for it to release the flow writer. */
         void stop();
