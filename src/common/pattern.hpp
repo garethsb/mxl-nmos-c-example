@@ -42,7 +42,7 @@ namespace mxl_nmos_example
     }
 
     /**
-     * Fill a v210 frame with 10-bit 75% colour bars. Nothing is written if the buffer is too small.
+     * Fill a v210 frame with 10-bit 75% BT.709 colour bars. Nothing is written if the buffer is too small.
      * \param[out] destination The frame buffer.
      * \param[in] destination_size The size of the frame buffer in bytes.
      * \param[in] width The width in pixels.
