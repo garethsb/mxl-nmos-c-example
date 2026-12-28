@@ -49,8 +49,9 @@ namespace
             auto const g = 0.75 * rgb[bar][1];
             auto const b = 0.75 * rgb[bar][2];
             auto const y = (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
-            // Each bar is 40 groups of 6 pixels wide. The first word of a group holds Cb, Y and Cr of its first pixel.
-            auto const* const group = frame.data() + (((bar * 40) + 20) * 16);
+            // Check the group of 6 pixels that holds the middle of the bar. The first word of a group holds Cb, Y and Cr of its first pixel.
+            auto const middle = (((2 * bar) + 1) * static_cast<std::size_t>(mxl_nmos_example::kVideoWidth)) / 16;
+            auto const* const group = frame.data() + ((middle / 6) * 16);
             auto const word = static_cast<std::uint32_t>(group[0]) | (static_cast<std::uint32_t>(group[1]) << 8U) |
                               (static_cast<std::uint32_t>(group[2]) << 16U) | (static_cast<std::uint32_t>(group[3]) << 24U);
             EXPECT((word & 0x3FFU) == std::lround(512.0 + (896.0 * (b - y) / 1.8556)));
