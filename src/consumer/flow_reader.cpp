@@ -8,6 +8,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <mxl/flow.h>
 #include <mxl/time.h>
 #include "common/shutdown.hpp"
@@ -94,7 +95,9 @@ namespace mxl_nmos_example
                 auto status = mxlFlowReaderGetConfigInfo(reader.get(), &config);
                 if (status != MXL_STATUS_OK)
                 {
-                    std::cerr << "failed to get video flow config: status " << status << '\n';
+                    auto message = std::ostringstream{};
+                    message << "failed to get video flow config: status " << status << '\n';
+                    std::cerr << message.str();
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }
@@ -117,8 +120,10 @@ namespace mxl_nmos_example
                             auto const nonzero = payload_nonzero(payload, grain.grainSize);
                             if ((grains == 1) || ((grains % 25) == 0))
                             {
-                                std::cout << "video grains=" << grains << " last_index=" << grain.index
-                                          << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
+                                auto message = std::ostringstream{};
+                                message << "video grains=" << grains << " last_index=" << grain.index
+                                        << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
+                                std::cout << message.str();
                                 std::cout.flush();
                             }
                         }
@@ -137,7 +142,9 @@ namespace mxl_nmos_example
                     }
                     else
                     {
-                        std::cerr << "failed to read video grain: status " << status << '\n';
+                        auto message = std::ostringstream{};
+                        message << "failed to read video grain: status " << status << '\n';
+                        std::cerr << message.str();
                         request_shutdown(EXIT_FAILURE);
                         return;
                     }
@@ -160,7 +167,9 @@ namespace mxl_nmos_example
                 auto status = mxlFlowReaderGetConfigInfo(reader.get(), &config);
                 if (status != MXL_STATUS_OK)
                 {
-                    std::cerr << "failed to get audio flow config: status " << status << '\n';
+                    auto message = std::ostringstream{};
+                    message << "failed to get audio flow config: status " << status << '\n';
+                    std::cerr << message.str();
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }
@@ -180,8 +189,10 @@ namespace mxl_nmos_example
                         auto const nonzero = samples_nonzero(slices);
                         if ((samples == window) || ((samples % (window * 10)) == 0))
                         {
-                            std::cout
+                            auto message = std::ostringstream{};
+                            message
                                 << "audio samples=" << samples << " last_index=" << index << (nonzero ? " payload=nonzero" : " payload=zero") << '\n';
+                            std::cout << message.str();
                             std::cout.flush();
                         }
                         index += window;
@@ -196,7 +207,9 @@ namespace mxl_nmos_example
                     }
                     else
                     {
-                        std::cerr << "failed to read audio samples: status " << status << '\n';
+                        auto message = std::ostringstream{};
+                        message << "failed to read audio samples: status " << status << '\n';
+                        std::cerr << message.str();
                         request_shutdown(EXIT_FAILURE);
                         return;
                     }

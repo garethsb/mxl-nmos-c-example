@@ -7,6 +7,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <mxl/mxl.h>
@@ -65,7 +66,9 @@ namespace mxl_nmos_example
             }
             else
             {
-                std::cerr << "unknown receiver " << receiver << '\n';
+                auto message = std::ostringstream{};
+                message << "unknown receiver " << receiver << '\n';
+                std::cerr << message.str();
                 return false;
             }
             auto flow_id = std::optional<std::string>{};
@@ -75,7 +78,9 @@ namespace mxl_nmos_example
                 if (!flow_id)
                 {
                     // Enable without a flow identity is a deactivation, not an error.
-                    std::cout << receiver << " enabled without a flow id; stopping reader\n";
+                    auto message = std::ostringstream{};
+                    message << receiver << " enabled without a flow id; stopping reader\n";
+                    std::cout << message.str();
                     std::cout.flush();
                 }
             }
@@ -99,9 +104,12 @@ namespace mxl_nmos_example
 
         install_shutdown_handlers();
 
-        std::cout << "listening on http://" << options.host_address << ':' << options.http_port << '\n';
-        std::cout << "seed " << seed << '\n';
-        std::cout << "waiting for IS-05 activation\n";
+        // The Node is already running, so an activation can start a reader thread.
+        auto message = std::ostringstream{};
+        message << "listening on http://" << options.host_address << ':' << options.http_port << '\n';
+        message << "seed " << seed << '\n';
+        message << "waiting for IS-05 activation\n";
+        std::cout << message.str();
         std::cout.flush();
 
         // The objects are destroyed in reverse order of declaration. The Node stops first, so no activation handler runs while

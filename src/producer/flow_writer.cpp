@@ -9,6 +9,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <utility>
 #include <vector>
 #include <mxl/flow.h>
@@ -57,7 +58,9 @@ namespace mxl_nmos_example
             auto const current = mxlGetCurrentIndex(&rate);
             if ((current > index) && ((current - index + batch) > max_burst))
             {
-                std::cerr << "writer is " << (current - index) << " indices behind, skipping to the current index\n";
+                auto message = std::ostringstream{};
+                message << "writer is " << (current - index) << " indices behind, skipping to the current index\n";
+                std::cerr << message.str();
                 return current;
             }
             return index;
@@ -87,7 +90,9 @@ namespace mxl_nmos_example
                 auto status = mxlFlowWriterOpenGrain(writer.get(), index, &grain, &buffer);
                 if (status != MXL_STATUS_OK)
                 {
-                    std::cerr << "failed to open video grain: status " << status << '\n';
+                    auto message = std::ostringstream{};
+                    message << "failed to open video grain: status " << status << '\n';
+                    std::cerr << message.str();
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }
@@ -98,7 +103,9 @@ namespace mxl_nmos_example
                 if (status != MXL_STATUS_OK)
                 {
                     mxlFlowWriterCancelGrain(writer.get());
-                    std::cerr << "failed to commit video grain: status " << status << '\n';
+                    auto message = std::ostringstream{};
+                    message << "failed to commit video grain: status " << status << '\n';
+                    std::cerr << message.str();
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }
@@ -134,7 +141,9 @@ namespace mxl_nmos_example
                 auto status = mxlFlowWriterOpenSamples(writer.get(), index, batch, &slices);
                 if (status != MXL_STATUS_OK)
                 {
-                    std::cerr << "failed to open audio samples: status " << status << '\n';
+                    auto message = std::ostringstream{};
+                    message << "failed to open audio samples: status " << status << '\n';
+                    std::cerr << message.str();
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }
@@ -147,7 +156,9 @@ namespace mxl_nmos_example
                 if (status != MXL_STATUS_OK)
                 {
                     mxlFlowWriterCancelSamples(writer.get());
-                    std::cerr << "failed to commit audio samples: status " << status << '\n';
+                    auto message = std::ostringstream{};
+                    message << "failed to commit audio samples: status " << status << '\n';
+                    std::cerr << message.str();
                     request_shutdown(EXIT_FAILURE);
                     return;
                 }

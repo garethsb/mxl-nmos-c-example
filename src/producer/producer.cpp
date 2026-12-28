@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <mxl/mxl.h>
@@ -74,7 +75,9 @@ namespace mxl_nmos_example
             }
             else
             {
-                std::cerr << "unknown sender " << sender << '\n';
+                auto message = std::ostringstream{};
+                message << "unknown sender " << sender << '\n';
+                std::cerr << message.str();
                 return false;
             }
             if (transport_file != nullptr)
@@ -85,7 +88,9 @@ namespace mxl_nmos_example
             {
                 writer->stop();
             }
-            std::cout << sender << ((transport_file != nullptr) ? " sender enabled" : " sender disabled") << '\n';
+            auto message = std::ostringstream{};
+            message << sender << ((transport_file != nullptr) ? " sender enabled" : " sender disabled") << '\n';
+            std::cout << message.str();
             std::cout.flush();
             return true;
         };
@@ -108,10 +113,13 @@ namespace mxl_nmos_example
 
         install_shutdown_handlers();
 
-        std::cout << "listening on http://" << options.host_address << ':' << options.http_port << '\n';
-        std::cout << "seed " << seed << '\n';
-        std::cout << "video sender flow id " << video_flow_id << '\n';
-        std::cout << "audio sender flow id " << audio_flow_id << '\n';
+        // The Node and the writer threads are already running.
+        auto message = std::ostringstream{};
+        message << "listening on http://" << options.host_address << ':' << options.http_port << '\n';
+        message << "seed " << seed << '\n';
+        message << "video sender flow id " << video_flow_id << '\n';
+        message << "audio sender flow id " << audio_flow_id << '\n';
+        std::cout << message.str();
         std::cout.flush();
 
         // The objects are destroyed in reverse order of declaration. The Node stops first, so no activation handler runs while
