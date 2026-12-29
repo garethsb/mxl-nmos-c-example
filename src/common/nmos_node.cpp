@@ -3,6 +3,7 @@
 
 #include "nmos_node.hpp"
 #include <iostream>
+#include <sstream>
 #include <nvnmos.h>
 #include "flow_def.hpp"
 
@@ -12,7 +13,9 @@ namespace mxl_nmos_example
     {
         void handle_log(NvNmosNodeServer*, char const* categories, int level, char const* message)
         {
-            std::cerr << message << " [" << level << ':' << (categories ? categories : "") << "]\n";
+            auto line = std::ostringstream{};
+            line << message << " [" << level << ':' << (categories ? categories : "") << "]\n";
+            std::cerr << line.str();
         }
     }
 
