@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <algorithm>
 #include <iostream>
 #include <vector>
 #include "common/pattern.hpp"
@@ -80,6 +81,17 @@ int main()
     EXPECT(std::fabs(tone[0]) < 1e-6f);
     EXPECT(std::fabs(tone[12] - 1.0f) < 1e-5f);
     EXPECT(std::fabs(tone[24]) < 1e-5f);
+
+    // A 48 kHz sample index in the year 2026, at the start of a second.
+    auto const epoch_index = std::uint64_t{1'798'286'794} * kAudioSampleRate;
+    auto epoch_tone = std::vector<float>(tone.size());
+    fill_float32_tone(epoch_tone.data(), epoch_tone.size(), kAudioSampleRate, kToneHertz, epoch_index);
+    auto largest_error = 0.0f;
+    for (auto i = std::size_t{0}; i < tone.size(); ++i)
+    {
+        largest_error = std::max(largest_error, std::fabs(epoch_tone[i] - tone[i]));
+    }
+    EXPECT(largest_error < 1e-6f);
 
     if (failures != 0)
     {
